@@ -64,7 +64,15 @@ Categories: Tops, Bottoms, Dresses/One-piece, Outerwear, Shoes, Bags, Accessorie
 - Photos stay in the user's Drive. The body photos are sent to AI services only with explicit, separate consent.
 
 ### 3.4 Outfit generation
+Users can ask in plain language or use the form. Example request:
+
+> "Outfit for a picnic on Saturday afternoon, indoors, 20°C, no rain."
+
+The app turns this into structured context (event = picnic, date = next Saturday, time = 12:00–17:00, setting = indoor, temp = 20°C, rain = none). It shows the parsed values as editable chips so the user can correct them before generating. If the user doesn't mention weather, the app fills it in from the forecast for that date, time and location.
+
 Inputs (context):
+- **Date and time window**: "Saturday afternoon", "tonight", "next Friday 7pm". Used for the forecast and for day/evening dress norms.
+- **Setting**: indoor, outdoor or both (e.g. outdoor ceremony + indoor reception). Indoor weights air-con and venue norms over the forecast.
 - **Event / occasion**: work, interview, wedding, funeral, date, party, casual, travel, gym, beach…
 - **Activity**: walking a lot, sitting all day, outdoor, dancing…
 - **Weather**: pulled automatically for the date and location (temperature, rain, wind, UV), editable.
@@ -76,6 +84,7 @@ Output: 3–5 suggested outfits, each with:
 - Items from the user's wardrobe (top, bottom/dress, outerwear, shoes, accessories).
 - A one-line reason ("Navy and tan works for a smart-casual lunch; the jacket covers the 15°C afternoon").
 - Optional "**Complete the look**" items from stores where the wardrobe has a gap.
+- An **Add to shopping list** button on any item the user doesn't own (see 3.8).
 
 ### 3.5 Editing and manual building
 - Swap any slot (e.g. "change the top"): shows ranked alternatives from the wardrobe, then from stores.
@@ -90,19 +99,61 @@ Output: 3–5 suggested outfits, each with:
 - "Wore it" log, so the app avoids repeating outfits for the same group of people.
 - Ratings and swaps feed the personal recommendation model.
 
-### 3.7 Shopping and stores
+### 3.7 Store preferences
 - **Store selection**:
   - Checklist of specific stores the user likes.
   - Category filters: **Men / Women / Kids / Unisex**, plus price tier (budget, mid, premium, luxury), and values (sustainable, Australian-made).
-- **Location-aware**: shows stores with physical branches near the user, and online stores that deliver to their postcode.
-- Product cards: image, price, sizes, store, link out (affiliate link). No in-app checkout for MVP.
-- "Find similar" from any wardrobe item, and "fill the gap" suggestions ("you have no neutral belt").
-- Wishlist and price-drop alerts.
+- These preferences apply everywhere the app shows products (outfit gap-fill, Find similar, Shop search) unless the user overrides them for one search.
 
 Initial Australian store list (subject to feed/affiliate availability):
 THE ICONIC, Myer, David Jones, Country Road, Witchery, Trenery, M.J. Bale, Politix, Cotton On (incl. Cotton On Kids), Uniqlo AU, Zara AU, H&M AU, Target AU, Kmart, Big W, Seed Heritage, Bonds, Peter Alexander, General Pants, Glue Store, Platypus, Hype DC, Rebel.
 
-### 3.8 Trend intelligence
+### 3.8 Shopping section
+The Shop tab has three parts: **Nearby search**, **Shopping list** and **Online browse**.
+
+#### 3.8.1 Nearby search ("I'm out shopping")
+The user searches for a specific item, e.g. "white linen shirt", "black block-heel sandals size 8", or snaps a photo of an item to find similar ones.
+
+**Search area**
+- Default: the user's current GPS location with an adjustable radius (500 m, 2 km, 5 km, 10 km, custom).
+- **Mall mode**: if the user's location is inside a shopping centre, the app detects it, shows "You're at Westfield Sydney", and searches **every store in that centre** regardless of radius. The user can switch back to radius search.
+- The user can also pick a centre or suburb manually (to plan a trip before leaving home).
+
+**How it works**
+1. Resolve location → nearby stores, or all stores in the detected centre (from a store directory, see 5.5).
+2. Filter stores by the user's store preferences and the profile's category (Men/Women/Kids), unless overridden.
+3. Search each store's product catalogue for the query (text + image similarity).
+4. Rank results by match, availability, distance, price and how well the item goes with the user's wardrobe ("goes with 6 things you own").
+
+**Results**
+- Grouped by store, with store location in the centre (level / shop number) and walking distance.
+- Product card: photo, price, sizes, **availability** (see below), "Add to shopping list", "See with my outfit", link to the store page.
+- Map view: stores plotted on a map, or on a centre floor plan where available.
+- **Availability levels** (shown honestly):
+  - *In stock at this store*: where the retailer provides store-level stock (e.g. click-and-collect data).
+  - *Sold online by this store*: the store carries it but in-store stock is unknown.
+  - *Similar style usually stocked*: inferred from the store's range only.
+
+**Wardrobe check before buying**: results show "You already own something similar" when the user's wardrobe has a close match, to reduce duplicate purchases.
+
+#### 3.8.2 Shopping list
+- Items get added from:
+  - **Outfit suggestions**: any "Complete the look" item, or a slot the user doesn't own ("You need: tan belt").
+  - Find similar, Nearby search, Online browse, wishlist.
+  - Manual entry ("navy chinos, size 32").
+- An entry can be a **specific product** (store + SKU) or a **generic need** ("tan leather belt, under A$80"). Generic needs match products automatically whenever the user searches nearby or browses.
+- Each entry keeps a link back to the outfit(s) it completes, so the user sees why they need it.
+- Fields: description, category, colour, size, budget, priority, needed-by date (e.g. event date), status (to buy / bought / dropped).
+- **Out shopping alerts** (opt-in): when the user enters a centre that has stores likely to stock list items, a notification says "3 items on your list may be at Westfield Chatswood."
+- **Bought it**: marks the entry done and starts "Add to wardrobe" with the product photo and tags pre-filled, so the item can join outfits immediately.
+- Shareable list (e.g. send a kid's school-shoe list to a partner).
+
+#### 3.8.3 Online browse
+- "Find similar" from any wardrobe item, and "fill the gap" suggestions ("you have no neutral belt").
+- Product cards link out (affiliate link). No in-app checkout for MVP.
+- Wishlist and price-drop alerts.
+
+### 3.9 Trend intelligence
 - **Base style rules**: colour theory, formality matching, silhouette balance, pattern mixing, seasonality, dress-code rules.
 - **Current trends**: an ingestion pipeline reads fashion media (e.g. GQ, Vogue, Harper's Bazaar, Esquire, Australian outlets), runway reports and retailer "new in" feeds, and pulls out **structured trend signals** (e.g. "wide-leg trousers ↑", "burgundy ↑", "skinny jeans ↓"), split by men/women/kids and region.
 - Signals are summaries, not copied articles. Show attribution links where a source is cited. Respect each site's terms and robots.txt, and prefer licensed feeds/APIs where available.
@@ -125,8 +176,10 @@ THE ICONIC, Myer, David Jones, Country Road, Witchery, Trenery, M.J. Bale, Polit
 | 9 | Outfit editor (slot swap, attribute change, lock, preview on me) | ✓ | ✓ drag-and-drop canvas |
 | 10 | Saved outfits and collections | ✓ | ✓ |
 | 11 | Planner / calendar | ✓ | ✓ |
-| 12 | Shop (stores, filters, results, wishlist) | ✓ | ✓ |
-| 13 | Settings (storage, privacy, profiles, stores, subscription) | ✓ | ✓ |
+| 12 | Shop: Nearby search (radius or mall mode, list/map results) | ✓ primary | ✓ plan a trip |
+| 13 | Shop: Shopping list (from outfits, generic needs, bought → wardrobe) | ✓ | ✓ |
+| 14 | Shop: Online browse, wishlist, price alerts | ✓ | ✓ |
+| 15 | Settings (storage, privacy, profiles, stores, location, subscription) | ✓ | ✓ |
 
 Navigation (mobile bottom bar): **Today · Wardrobe · Create (+) · Outfits · Shop**.
 Desktop: left sidebar with the same sections; editor uses a split view (wardrobe on the left, canvas on the right).
@@ -148,6 +201,8 @@ Desktop: left sidebar with the same sections; editor uses a split view (wardrobe
 | AI services | Vision-language model for tagging and explanations; image embeddings (CLIP-style) for similarity; LLM for outfit reasoning |
 | Catalogue and trends DB | Postgres + pgvector (store products, trend signals; no personal data) |
 | Weather | Open-Meteo (free, global) or a commercial provider |
+| Location and places | Device GPS; Google Places API (nearby stores, shopping-mall detection); geofences for centre alerts |
+| Request parsing | LLM converts plain-language outfit and product requests into structured context |
 | Product feeds | Affiliate networks with AU coverage: Commission Factory, Rakuten Advertising, Impact, Awin; direct retailer feeds where offered |
 | Payments (later) | App Store / Google Play subscriptions + Stripe for web (via RevenueCat) |
 
@@ -185,6 +240,10 @@ Outfit       { id, profile_id, items[{slot, item_id | product_ref}], context{eve
                rating, tags[], collection_ids[], worn_dates[] }
 Collection   { id, name, outfit_ids[] }
 StorePrefs   { selected_store_ids[], categories[men|women|kids], price_tiers[], values[] }
+ShoppingItem { id, profile_id, kind: product|generic, product_ref?{store_id, sku, url},
+               description, category, colour, size, budget_max, priority,
+               needed_by, outfit_ids[], status: to_buy|bought|dropped,
+               created_at, updated_at }
 ```
 
 Sync: each record carries `updated_at` and `device_id`; conflicts resolved last-write-wins per record. Photos are immutable files, named by content hash.
@@ -203,11 +262,19 @@ Sync: each record carries `updated_at` and `device_id`; conflicts resolved last-
 
 Learning: start with rules plus the general compatibility model. Personalise with lightweight per-user preference weights computed on-device and stored in the Drive.
 
+### 5.5 Store directory and nearby search
+- **Store directory** (backend, no personal data): stores with brand, address, coordinates, and the shopping centre they belong to (centre polygon, level, shop number).
+  - Sources: Google Places (stores and `shopping_mall` places), retailer store locators, and shopping centre directories (Westfield/Scentre, Vicinity, Stockland, QIC), subject to their terms or partnership.
+- **Mall detection**: the device location is tested against centre polygons (fallback: nearest `shopping_mall` place within ~150 m). Done on the device where possible, so location isn't sent unless the user searches.
+- **Product search**: the store list is joined with the product catalogue by brand; queries run as text + vector search with filters for category, size, price and region.
+- **Stock**: use store-level stock where a retailer exposes it (feeds, click-and-collect APIs, partnerships); otherwise show the lower availability levels in 3.8.1.
+
 ---
 
 ## 6. Privacy, security and compliance (Australia)
 - **Privacy Act 1988 / APPs**: clear privacy policy, purpose-limited collection, access and deletion rights.
 - Body photos are treated as **sensitive**: separate opt-in, never used for model training, never stored server-side.
+- Location: used only while searching or when the user opts into centre alerts; precise location is not stored on the server.
 - Kids' profiles: parent-controlled, no body photos by default, no targeted shopping.
 - OAuth scopes kept minimal: `drive.appdata` (Google), `Files.ReadWrite.AppFolder` (Microsoft).
 - **Delete everything** button: removes the app folder from the Drive and revokes tokens.
@@ -231,8 +298,8 @@ Learning: start with rules plus the general compatibility model. Personalise wit
 |---|---|
 | **0. Prototype** (4–6 wks) | Clickable UI, sign-in, Drive storage spike, on-device cut-out test |
 | **1. MVP** (3 months) | Wardrobe capture + auto-tag, body profile (basic), weather-aware outfit suggestions, rate/save, manual builder, AU store "find similar" via 1–2 affiliate feeds, iOS/Android/web |
-| **2. Smart** | Trend ingestion, personalisation, attribute change ("in white"), planner, calendar sync, kids profiles |
-| **3. Premium** | Virtual try-on, price alerts, subscriptions, more regions |
+| **2. Smart** | Plain-language outfit requests, shopping list (from outfits, bought → wardrobe), nearby search with mall mode, trend ingestion, personalisation, attribute change ("in white"), planner, calendar sync, kids profiles |
+| **3. Premium** | Virtual try-on, in-store stock partnerships, centre alerts, price alerts, subscriptions, more regions |
 
 ---
 
@@ -241,4 +308,6 @@ Learning: start with rules plus the general compatibility model. Personalise wit
 2. **Product feed access**: affiliate approval is per retailer; some (e.g. Zara, Uniqlo) may not offer feeds. Start with THE ICONIC, Myer, David Jones via networks.
 3. **Trend source licensing**: confirm terms with publishers before ingesting at scale.
 4. **Virtual try-on quality** varies; launch with 2D overlay and label it a preview.
-5. **Trademark check** on the final app name (IP Australia, USPTO, app stores, domains).
+5. **In-store stock data** is rarely public. Nearby search is useful without it (store carries it / similar style), but "in stock now" needs retailer partnerships.
+6. **Shopping centre directories** (store lists, levels, floor plans) may need partnerships with centre owners; Google Places alone can miss stores inside a centre.
+7. **Trademark check** on the final app name (IP Australia, USPTO, app stores, domains).
