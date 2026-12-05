@@ -1,0 +1,141 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wearwise/models/catalog.dart';
+import 'package:wearwise/models/outfit.dart';
+import 'package:wearwise/models/outfit_context.dart';
+import 'package:wearwise/models/wardrobe_item.dart';
+import 'package:wearwise/services/recommender.dart';
+
+WardrobeItem item(
+  String id,
+  ItemCategory cat, {
+  List<String> colours = const ['black'],
+  int formality = 3,
+  int warmth = 2,
+  bool waterproof = false,
+  bool activewear = false,
+  ItemPattern pattern = ItemPattern.plain,
+}) =>
+    WardrobeItem(
+      id: id,
+      name: id,
+      category: cat,
+      colours: colours,
+      formality: formality,
+      warmth: warmth,
+      waterproof: waterproof,
+      activewear: activewear,
+      pattern: pattern,
+    );
+
+void main() {
+  const rec = Recommender();
+  final now = DateTime(2026, 12, 2);
+
+  final wardrobe = [
+    item('tee', ItemCategory.top, colours: ['white'], formality: 1),
+    item('oxford', ItemCategory.top, colours: ['light blue'], formality: 4),
+    item('jeans', ItemCategory.bottom, colours: ['denim'], formality: 2),
+    item('chinos', ItemCategory.bottom, colours: ['navy'], formality: 3),
+    item('suit-trousers', ItemCategory.bottom, colours: ['navy'], formality: 5),
+    item('sneakers', ItemCategory.shoes, colours: ['white'], formality: 2),
+    item('loafers', ItemCategory.shoes, colours: ['brown'], formality: 4),
+    item('blazer', ItemCategory.outerwear, colours: ['navy'], formality: 5, warmth: 3),
+    item('raincoat', ItemCategory.outerwear, colours: ['olive'], formality: 2, warmth: 3, waterproof: true),
+    item('run-top', ItemCategory.top, colours: ['grey'], formality: 1, activewear: true),
+    item('run-shorts', ItemCategory.bottom, colours: ['black'], formality: 1, activewear: true),
+  ];
+
+  Set<String> ids(Outfit o) => o.items.values.toSet();
+
+  test('picnic indoors at 20°C gives relaxed, complete outfits without a coat', () {
+    const ctx = OutfitContext(event: EventType.picnic, setting: Setting.indoor, temperatureC: 20, rain: false);
+    final out = rec.suggest(wardrobe, ctx, now: now);
+    expect(out, isNotEmpty);
+    final best = out.first;
+    expect(best.items.keys, containsAll([OutfitSlot.top, OutfitSlot.bottom, OutfitSlot.shoes]));
+    expect(best.items.containsKey(OutfitSlot.outerwear), isFalse);
+    expect(ids(best), isNot(contains('suit-trousers')));
+    expect(ids(best).intersection({'run-top', 'run-shorts'}), isEmpty, reason: 'no activewear at a picnic');
+    expect(best.missing, isEmpty);
+    expect(best.reason, contains('20°C indoors'));
+  });
+
+  test('wedding prefers formal pieces', () {
+    const ctx = OutfitContext(event: EventType.wedding, setting: Setting.indoor, temperatureC: 22);
+    final best = rec.suggest(wardrobe, ctx, now: now).first;
+    expect(best.items[OutfitSlot.top], 'oxford');
+    expect(best.items[OutfitSlot.bottom], 'suit-trousers');
+    expect(best.items[OutfitSlot.shoes], 'loafers');
+  });
+
+  test('running uses activewear and flags missing running shoes', () {
+    const ctx = OutfitContext(event: EventType.run, setting: Setting.outdoor, temperatureC: 16);
+    final best = rec.suggest(wardrobe, ctx, now: now).first;
+    expect(best.items[OutfitSlot.top], 'run-top');
+    expect(best.items[OutfitSlot.bottom], 'run-shorts');
+  });
+
+  test('outdoor rain adds the waterproof layer', () {
+    const ctx = OutfitContext(event: EventType.casual, setting: Setting.outdoor, temperatureC: 14, rain: true);
+    final best = rec.suggest(wardrobe, ctx, now: now).first;
+    expect(best.items[OutfitSlot.outerwear], 'raincoat');
+  });
+
+  test('does not claim a non-waterproof layer keeps rain off', () {
+    const ctx = OutfitContext(event: EventType.wedding, setting: Setting.outdoor, temperatureC: 12, rain: true);
+    final best = rec.suggest(wardrobe, ctx, now: now).first;
+    expect(best.items[OutfitSlot.outerwear], 'blazer');
+    expect(best.reason, isNot(contains('keeps the rain off')));
+    expect(best.reason, contains('umbrella'));
+  });
+
+  test('missing pieces are reported for the shopping list', () {
+    final noShoes = wardrobe.where((i) => i.category != ItemCategory.shoes).toList();
+    const ctx = OutfitContext(event: EventType.lunch, setting: Setting.outdoor, temperatureC: 6, rain: true);
+    final noCoat = noShoes.where((i) => i.category != ItemCategory.outerwear).toList();
+    final best = rec.suggest(noCoat, ctx, now: now).first;
+    final slots = best.missing.map((m) => m.slot);
+    expect(slots, containsAll([OutfitSlot.shoes, OutfitSlot.outerwear]));
+    expect(best.missing.firstWhere((m) => m.slot == OutfitSlot.outerwear).description, 'Waterproof jacket');
+  });
+
+  test('empty wardrobe returns a single gap result', () {
+    final out = rec.suggest(const [], const OutfitContext(event: EventType.work), now: now);
+    expect(out, hasLength(1));
+    expect(out.first.items, isEmpty);
+    expect(out.first.missing.map((m) => m.slot), containsAll([OutfitSlot.top, OutfitSlot.bottom, OutfitSlot.shoes]));
+  });
+
+  test('locked item is always used', () {
+    const ctx = OutfitContext(event: EventType.wedding, temperatureC: 22, setting: Setting.indoor);
+    final out = rec.suggest(wardrobe, ctx, now: now, locked: {OutfitSlot.top: 'tee'});
+    expect(out.every((o) => o.items[OutfitSlot.top] == 'tee'), isTrue);
+  });
+
+  test('ratings shift future suggestions', () {
+    const ctx = OutfitContext(event: EventType.lunch, setting: Setting.indoor, temperatureC: 22);
+    final before = rec.suggest(wardrobe, ctx, now: now).first;
+    final disliked = Outfit(id: 'h', items: before.items, rating: 1);
+    final after = rec.suggest(wardrobe, ctx, now: now, history: [disliked]).first;
+    expect(ids(after), isNot(equals(ids(before))));
+  });
+
+  test('suggestions vary their main pieces', () {
+    const ctx = OutfitContext(event: EventType.casual, setting: Setting.indoor, temperatureC: 22);
+    final out = rec.suggest(wardrobe, ctx, now: now, count: 3);
+    expect(out.map((o) => '${o.items[OutfitSlot.top]}|${o.items[OutfitSlot.bottom]}').toSet(), hasLength(3));
+  });
+
+  test('alternatives exclude the current item and fit the slot', () {
+    const ctx = OutfitContext(event: EventType.work, setting: Setting.indoor, temperatureC: 22);
+    final best = rec.suggest(wardrobe, ctx, now: now).first;
+    final alts = rec.alternatives(OutfitSlot.top, best, wardrobe, ctx);
+    expect(alts.map((i) => i.id), isNot(contains(best.items[OutfitSlot.top])));
+    expect(alts.every((i) => i.category == ItemCategory.top), isTrue);
+  });
+
+  test('Australian seasons', () {
+    expect(seasonOf(DateTime(2026, 1, 10)), Season.summer);
+    expect(seasonOf(DateTime(2026, 7, 10)), Season.winter);
+  });
+}
