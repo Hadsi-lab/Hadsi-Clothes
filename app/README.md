@@ -24,7 +24,8 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 | Sync to the user's own Google Drive (hidden app folder) or OneDrive (app folder) | Built and unit-tested against simulated drives. Syncs on sign-in, app start, return to foreground, 4 s after any change, and on "Sync now". Works offline; catches up later. |
 | Guest → account upgrade | Settings → Back up and sync uploads everything already on the device. |
 | Sign out / delete | Sign-out syncs first, then removes that account's data from the device. "Delete all my data" also deletes it from Drive/OneDrive. |
-| Wardrobe: add/edit/delete items, several photos each (camera or gallery), colours, pattern, formality, warmth, seasons, waterproof, activewear, status | Works. Saved on the device and synced when signed in. |
+| Wardrobe: add/edit/delete items, several photos each (camera or gallery), colours, pattern, formality, warmth, seasons, waterproof, activewear, brand, size, material, status | Works. Saved on the device and synced when signed in. |
+| Fill in item details from photos (name, category, colours, pattern, formality, warmth, seasons, waterproof, activewear; brand, size and fabric when a label is visible) | Works through the Wearwise API ([`../backend`](../backend/README.md)) when the app is built with `WEARWISE_API_URL`. Runs automatically for new items; "Fill in from photos" for existing ones. Never overwrites what you've typed; Undo puts everything back. Needs a Google or Microsoft sign-in. |
 | Plain-language outfit requests ("Picnic on Saturday afternoon, indoors, 20 degrees, no rain") turned into editable details | Works (rule-based parser). |
 | Outfit suggestions from your wardrobe, with reasons | Works (rule-based recommender, learns from your star ratings). |
 | Swap a piece, try a piece in another colour, add or remove pieces, lock an item ("Outfits with this") | Works. |
@@ -36,11 +37,21 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 
 ## Not built yet
 
-- Photo auto-tagging and background removal (`AiProvider.tagItem` is the hook).
+- Background removal from item photos.
 - Automatic weather forecast for the date and location.
 - Device location, mall detection and real store/product feeds (`StoreDirectory` is the hook).
 - Body profile photos and "see it on me" preview.
 - Trend intelligence, multiple profiles (kids), notifications.
+
+## Photo tagging setup
+
+Run the API (see [`../backend/README.md`](../backend/README.md)), then build the app with its address:
+
+```bash
+flutter run -d chrome --dart-define=WEARWISE_API_URL=http://localhost:8787
+```
+
+Without `WEARWISE_API_URL` the "Fill in from photos" button is hidden and nothing leaves the device.
 
 ## Sign-in setup
 
@@ -96,11 +107,11 @@ lib/
   services/
     request_parser.dart      plain language → outfit context
     recommender.dart         outfit suggestions, alternatives, missing pieces
-    ai/                      AiProvider interface (any model provider can plug in)
+    ai/                      AiProvider interface; BackendAi calls the Wearwise API for photo tagging
     auth/                    Google and Microsoft sign-in, session restore
     sync/                    Drive/OneDrive clients, merge engine, background sync
     shop/                    store directory interface + demo data, wardrobe matching
   features/                  screens: auth, today, wardrobe, create, outfits, shop, settings
   widgets/                   shared widgets, outfit card
-test/                        parser, recommender, models/shop, app flow
+test/                        parser, recommender, models/shop, sync, auth, AI tagging, app flow
 ```

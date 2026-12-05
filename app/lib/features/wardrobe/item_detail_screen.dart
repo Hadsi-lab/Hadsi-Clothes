@@ -85,6 +85,7 @@ class ItemDetailScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             if (item.brand != null) ListTile(title: const Text('Brand'), trailing: Text(item.brand!)),
             if (item.size != null) ListTile(title: const Text('Size'), trailing: Text(item.size!)),
+            if (item.material != null) ListTile(title: const Text('Material'), trailing: Text(item.material!)),
             ListTile(title: const Text('Times worn'), trailing: Text('${item.wornDates.length}')),
             ListTile(
               title: const Text('Last worn'),

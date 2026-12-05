@@ -224,6 +224,7 @@ Desktop: left sidebar with the same sections; editor uses a split view (wardrobe
 
 - The **user's Drive is the source of truth** for wardrobe, outfits, ratings and photos.
 - The backend processes requests **transiently** and keeps no personal data. Logs are scrubbed.
+- **Photo tagging (built)**: the app sends up to 5 item photos with the user's Google or Microsoft access token. The API checks the token with Google/Microsoft, strips photo metadata (including GPS), shrinks photos to 1024 px and asks the configured model (OpenAI by default, or Claude) for tags in a fixed JSON schema. Nothing is stored. Each user can tag up to 150 items a day.
 - Item **embeddings** are computed once and stored with the item in the user's Drive, so later outfit requests send vectors and tags, not photos.
 
 ### 5.3 Data model (stored as JSON + images in user's Drive)

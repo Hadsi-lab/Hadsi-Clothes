@@ -18,6 +18,7 @@ class WardrobeItem {
     this.seasons = const [],
     this.brand,
     this.size,
+    this.material,
     this.photoIds = const [],
     this.favourite = false,
     this.status = ItemStatus.active,
@@ -48,6 +49,9 @@ class WardrobeItem {
   final List<Season> seasons;
   final String? brand;
   final String? size;
+
+  /// Fabric, e.g. '100% linen'.
+  final String? material;
   final List<String> photoIds;
   final bool favourite;
   final ItemStatus status;
@@ -72,6 +76,7 @@ class WardrobeItem {
     List<Season>? seasons,
     String? brand,
     String? size,
+    String? material,
     List<String>? photoIds,
     bool? favourite,
     ItemStatus? status,
@@ -91,6 +96,7 @@ class WardrobeItem {
         seasons: seasons ?? this.seasons,
         brand: brand ?? this.brand,
         size: size ?? this.size,
+        material: material ?? this.material,
         photoIds: photoIds ?? this.photoIds,
         favourite: favourite ?? this.favourite,
         status: status ?? this.status,
@@ -113,6 +119,7 @@ class WardrobeItem {
         'seasons': seasons.map((s) => s.name).toList(),
         'brand': brand,
         'size': size,
+        'material': material,
         'photoIds': photoIds,
         'favourite': favourite,
         'status': status.name,
@@ -135,6 +142,7 @@ class WardrobeItem {
         seasons: [for (final s in (j['seasons'] as List? ?? const [])) Season.values.byName(s as String)],
         brand: j['brand'] as String?,
         size: j['size'] as String?,
+        material: j['material'] as String?,
         photoIds: List<String>.from(j['photoIds'] as List? ?? const []),
         favourite: (j['favourite'] as bool?) ?? false,
         status: ItemStatus.values.byName((j['status'] as String?) ?? 'active'),

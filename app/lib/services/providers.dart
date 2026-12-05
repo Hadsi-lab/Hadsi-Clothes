@@ -3,10 +3,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/outfit.dart';
 import '../models/outfit_context.dart';
 import 'ai/ai_provider.dart';
+import 'ai/backend_ai.dart';
+import 'auth/auth_service.dart';
 import 'recommender.dart';
 import 'shop/store_directory.dart';
 
-final aiProvider = Provider<AiProvider>((ref) => const RuleBasedAi());
+/// Wearwise API address, e.g. https://api.wearwise.au (--dart-define=WEARWISE_API_URL=...).
+/// Without it, photo tagging is off and everything runs on the device.
+const kWearwiseApiUrl = String.fromEnvironment('WEARWISE_API_URL');
+
+final aiProvider = Provider<AiProvider>((ref) {
+  if (kWearwiseApiUrl.isEmpty) return const RuleBasedAi();
+  return BackendAi(
+    baseUrl: kWearwiseApiUrl.endsWith('/') ? kWearwiseApiUrl.substring(0, kWearwiseApiUrl.length - 1) : kWearwiseApiUrl,
+    credentials: ({bool forceRefresh = false}) async {
+      final auth = ref.read(authProvider);
+      if (!auth.isCloud) return null;
+      final account = await ref.read(authProvider.notifier).account();
+      if (account == null) return null;
+      final token = await account.accessToken(forceRefresh: forceRefresh);
+      return (token: token, provider: auth.provider.name);
+    },
+  );
+});
 final recommenderProvider = Provider<Recommender>((ref) => const Recommender());
 final storeDirectoryProvider = Provider<StoreDirectory>((ref) => const DemoStoreDirectory());
 
