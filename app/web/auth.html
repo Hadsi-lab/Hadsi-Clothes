@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<title>Signing in to Wearwise</title>
+<p>Signing you in. This window closes by itself; if it doesn't, close it and return to Wearwise.</p>
+<script>
+  // Sends the sign-in result back to the Wearwise window (used by Microsoft sign-in on the web).
+  (function () {
+    const message = { 'flutter-web-auth-2': window.location.href };
+    if (window.opener) {
+      window.opener.postMessage(message, window.location.origin);
+      window.close();
+    } else if (window.parent && window.parent !== window) {
+      window.parent.postMessage(message, window.location.origin);
+    } else {
+      localStorage.setItem('flutter-web-auth-2', window.location.href);
+      window.close();
+    }
+  })();
+</script>

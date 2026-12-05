@@ -246,7 +246,7 @@ ShoppingItem { id, profile_id, kind: product|generic, product_ref?{store_id, sku
                created_at, updated_at }
 ```
 
-Sync: each record carries `updated_at` and `device_id`; conflicts resolved last-write-wins per record. Photos are immutable files, named by content hash.
+Sync (built): records live in one `wearwise-data.json` in the app folder; each carries `updatedAt` (UTC) and the newer copy wins per record. Deletions are kept as tombstones for 90 days so they reach every device. Photos are immutable files named by id. See `app/README.md`.
 
 ### 5.4 Recommendation engine
 1. **Filter** the wardrobe by context: weather (warmth score, waterproof), formality, season, item status.

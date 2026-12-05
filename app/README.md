@@ -20,8 +20,11 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 
 | Area | Status |
 |---|---|
-| Sign-in screen, guest mode | Works. Google and Microsoft buttons need OAuth client IDs (see below). |
-| Wardrobe: add/edit/delete items, several photos each (camera or gallery), colours, pattern, formality, warmth, seasons, waterproof, activewear, status | Works. Stored on the device. |
+| Sign in with Google or Microsoft, or continue as a guest | Built; needs your OAuth client IDs (see below). Untested against real Google/Microsoft accounts until those exist. |
+| Sync to the user's own Google Drive (hidden app folder) or OneDrive (app folder) | Built and unit-tested against simulated drives. Syncs on sign-in, app start, return to foreground, 4 s after any change, and on "Sync now". Works offline; catches up later. |
+| Guest → account upgrade | Settings → Back up and sync uploads everything already on the device. |
+| Sign out / delete | Sign-out syncs first, then removes that account's data from the device. "Delete all my data" also deletes it from Drive/OneDrive. |
+| Wardrobe: add/edit/delete items, several photos each (camera or gallery), colours, pattern, formality, warmth, seasons, waterproof, activewear, status | Works. Saved on the device and synced when signed in. |
 | Plain-language outfit requests ("Picnic on Saturday afternoon, indoors, 20 degrees, no rain") turned into editable details | Works (rule-based parser). |
 | Outfit suggestions from your wardrobe, with reasons | Works (rule-based recommender, learns from your star ratings). |
 | Swap a piece, try a piece in another colour, add or remove pieces, lock an item ("Outfits with this") | Works. |
@@ -33,22 +36,55 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 
 ## Not built yet
 
-- Google / Microsoft sign-in and Drive / OneDrive sync (local storage is in place and designed to be mirrored).
 - Photo auto-tagging and background removal (`AiProvider.tagItem` is the hook).
 - Automatic weather forecast for the date and location.
 - Device location, mall detection and real store/product feeds (`StoreDirectory` is the hook).
 - Body profile photos and "see it on me" preview.
 - Trend intelligence, multiple profiles (kids), notifications.
 
-## Sign-in setup (when ready)
+## Sign-in setup
 
-1. **Google**: in Google Cloud Console create a project, enable the Google Drive API, set up the OAuth consent screen, and create OAuth client IDs for Web, Android and iOS. Scope needed: `https://www.googleapis.com/auth/drive.appdata`.
-2. **Microsoft**: in Microsoft Entra admin centre → App registrations, register an app for "personal Microsoft accounts", add redirect URIs for web and mobile, and add the delegated permission `Files.ReadWrite.AppFolder`.
-3. Pass the client IDs at build time (they are public identifiers, not secrets):
+Client IDs are public identifiers, not secrets. Pass them at build time:
 
 ```bash
-flutter run --dart-define=GOOGLE_CLIENT_ID=xxx --dart-define=MS_CLIENT_ID=yyy
+flutter run -d chrome --web-port 5000 \
+  --dart-define=GOOGLE_WEB_CLIENT_ID=xxx.apps.googleusercontent.com \
+  --dart-define=GOOGLE_IOS_CLIENT_ID=yyy.apps.googleusercontent.com \
+  --dart-define=MS_CLIENT_ID=00000000-0000-0000-0000-000000000000
 ```
+
+Optional: `--dart-define=MS_TENANT=consumers` to allow personal Microsoft accounts only (default `common` allows personal and work/school).
+
+### Google (Google Cloud Console)
+
+1. Create a project and enable the **Google Drive API**.
+2. **OAuth consent screen**: add the scopes `openid`, `email`, `profile` and `.../auth/drive.appdata`. Add yourself as a test user while the app is in testing.
+3. **Credentials → Create OAuth client ID**:
+   - **Web application**: add your site origins (e.g. `http://localhost:5000` and your production URL) under *Authorised JavaScript origins*. This ID is `GOOGLE_WEB_CLIENT_ID` and is also used by Android.
+   - **Android**: package `au.wearwise.wearwise` plus the SHA-1 of your signing key (`cd android && ./gradlew signingReport`).
+   - **iOS**: bundle ID `au.wearwise.wearwise`. This ID is `GOOGLE_IOS_CLIENT_ID`. Put its *iOS URL scheme* in `ios/Flutter/Wearwise.xcconfig`.
+
+### Microsoft (Microsoft Entra admin centre → App registrations)
+
+1. **New registration**: supported accounts "Personal Microsoft accounts and accounts in any organisational directory".
+2. **Authentication → Add a platform**:
+   - **Single-page application**: redirect URI `http://localhost:5000/auth.html` and your production `https://<your-site>/auth.html`.
+   - **Mobile and desktop applications**: custom redirect URI `au.wearwise.app://auth`.
+3. **API permissions** (Microsoft Graph, delegated): `User.Read`, `Files.ReadWrite.AppFolder`, `offline_access`, `openid`, `profile`, `email`.
+4. The *Application (client) ID* is `MS_CLIENT_ID`. No client secret is used.
+
+### Known limits
+
+- **Google on the web**: browsers only get one-hour Google tokens without a server. After the page is reloaded or an hour passes, the app shows **Reconnect Google Drive**; one click continues. Fixing this needs a small token-exchange backend (planned with the AI backend). Phones are not affected, and neither is Microsoft (its web sessions renew for 24 hours, then need a sign-in).
+- **Two devices editing the same item at the same moment**: the later edit wins for that item. Different items never overwrite each other.
+- **OneDrive**: single files over 4 MB are refused; photos are resized to 1600 px when added, so they stay well under that.
+
+## How sync works
+
+- The device copy is the working copy, so the app works offline.
+- The cloud folder holds `wearwise-data.json` (wardrobe, outfits, shopping list) and one `photo-<id>.jpg` per photo. Google's folder is hidden from the user's Drive; OneDrive's is `Apps/<your app registration name>`.
+- Each record carries an `updatedAt` time; when two copies differ, the newer one wins. Deletions are recorded so they reach every device.
+- Sign-in state and sync status stay on the device and are never uploaded.
 
 ## Code layout
 
@@ -61,7 +97,8 @@ lib/
     request_parser.dart      plain language → outfit context
     recommender.dart         outfit suggestions, alternatives, missing pieces
     ai/                      AiProvider interface (any model provider can plug in)
-    auth/                    sign-in state
+    auth/                    Google and Microsoft sign-in, session restore
+    sync/                    Drive/OneDrive clients, merge engine, background sync
     shop/                    store directory interface + demo data, wardrobe matching
   features/                  screens: auth, today, wardrobe, create, outfits, shop, settings
   widgets/                   shared widgets, outfit card

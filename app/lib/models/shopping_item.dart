@@ -44,7 +44,7 @@ class ShoppingItem {
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+        updatedAt = updatedAt ?? DateTime.now().toUtc();
 
   final String id;
   final String profileId;
@@ -92,7 +92,7 @@ class ShoppingItem {
         status: status ?? this.status,
         product: product,
         createdAt: createdAt,
-        updatedAt: DateTime.now(),
+        updatedAt: DateTime.now().toUtc(),
       );
 
   Map<String, dynamic> toJson() => {

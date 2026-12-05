@@ -34,7 +34,9 @@ class Outfit {
     this.name,
     this.wornDates = const [],
     DateTime? createdAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+    DateTime? updatedAt,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now().toUtc();
 
   final String id;
 
@@ -53,6 +55,7 @@ class Outfit {
   final String? name;
   final List<DateTime> wornDates;
   final DateTime createdAt;
+  final DateTime updatedAt;
 
   String get title => name ?? '${context.event.label} outfit';
 
@@ -81,6 +84,7 @@ class Outfit {
         name: name ?? this.name,
         wornDates: wornDates ?? this.wornDates,
         createdAt: createdAt,
+        updatedAt: DateTime.now().toUtc(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -97,6 +101,7 @@ class Outfit {
         'name': name,
         'wornDates': wornDates.map((d) => d.toIso8601String()).toList(),
         'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
       };
 
   factory Outfit.fromJson(Map<String, dynamic> j) => Outfit(
@@ -117,5 +122,6 @@ class Outfit {
         name: j['name'] as String?,
         wornDates: [for (final d in (j['wornDates'] as List? ?? const [])) DateTime.parse(d as String)],
         createdAt: DateTime.tryParse(j['createdAt'] as String? ?? ''),
+        updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? j['createdAt'] as String? ?? ''),
       );
 }

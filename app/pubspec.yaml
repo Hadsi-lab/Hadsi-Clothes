@@ -42,6 +42,11 @@ dependencies:
   hive_ce: ^2.24.0
   hive_ce_flutter: ^2.6.0
   intl: ^0.20.3
+  google_sign_in: ^7.2.0
+  flutter_web_auth_2: ^6.1.0
+  http: ^1.6.0
+  flutter_secure_storage: ^11.2.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

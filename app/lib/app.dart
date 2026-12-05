@@ -13,6 +13,7 @@ import 'features/wardrobe/item_edit_screen.dart';
 import 'features/wardrobe/wardrobe_screen.dart';
 import 'models/catalog.dart';
 import 'services/auth/auth_service.dart';
+import 'services/sync/sync_service.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authChanges = ValueNotifier(ref.read(authProvider));
@@ -116,9 +117,31 @@ class WearwiseApp extends ConsumerWidget {
 }
 
 /// Bottom navigation on phones, side rail on wide screens.
-class _Shell extends StatelessWidget {
+/// Also starts syncing, and syncs again when the app returns to the foreground.
+class _Shell extends ConsumerStatefulWidget {
   const _Shell({required this.shell});
   final StatefulNavigationShell shell;
+
+  @override
+  ConsumerState<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<_Shell> {
+  late final AppLifecycleListener _lifecycle;
+
+  StatefulNavigationShell get shell => widget.shell;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => ref.read(syncProvider.notifier).sync());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   static const _destinations = [
     (Icons.wb_sunny_outlined, Icons.wb_sunny, 'Today'),
@@ -132,6 +155,7 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(syncProvider);
     final wide = MediaQuery.sizeOf(context).width >= 800;
     if (wide) {
       return Scaffold(

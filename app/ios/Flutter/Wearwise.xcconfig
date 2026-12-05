@@ -1,0 +1,4 @@
+// Google sign-in on iOS: set this to the "iOS URL scheme" shown for your
+// Google iOS OAuth client (the client ID reversed), e.g.
+// com.googleusercontent.apps.1234567890-abcdefg
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.REPLACE_WITH_YOUR_IOS_CLIENT

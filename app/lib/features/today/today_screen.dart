@@ -6,6 +6,7 @@ import '../../data/repositories.dart';
 import '../../models/shopping_item.dart';
 import '../../services/auth/auth_service.dart';
 import '../../widgets/common.dart';
+import '../../widgets/sync_widgets.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -49,6 +50,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       appBar: AppBar(
         title: const Text('Wearwise'),
         actions: [
+          const SyncIndicator(),
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
@@ -61,6 +63,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const SyncBanner(),
             Text('$greeting${auth.displayName == null || auth.displayName == 'Guest' ? '' : ', ${auth.displayName}'}',
                 style: t.headlineSmall),
             const SizedBox(height: 16),
