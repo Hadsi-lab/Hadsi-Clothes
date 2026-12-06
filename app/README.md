@@ -28,6 +28,9 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 | Fill in item details from photos (name, category, colours, pattern, formality, warmth, seasons, waterproof, activewear; brand, size and fabric when a label is visible) | Works through the Wearwise API ([`../backend`](../backend/README.md)) when the app is built with `WEARWISE_API_URL`. Runs automatically for new items; "Fill in from photos" for existing ones. Never overwrites what you've typed; Undo puts everything back. Needs a Google or Microsoft sign-in. |
 | Plain-language outfit requests ("Picnic on Saturday afternoon, indoors, 20 degrees, no rain") turned into editable details | Works (rule-based parser). |
 | Outfit suggestions from your wardrobe, with reasons | Works (rule-based recommender, learns from your star ratings). |
+| Outfit ideas when the wardrobe is empty or missing a piece: specific pieces to buy ("Tan suede loafers"), "Fresh ideas to shop", "Add all to list" | Works. Ideas come from a built-in list of classic pieces, filtered by Menswear / Womenswear / Everything. |
+| Your style and photos: face and full-body photos (with consent, 18+), height | Works. Photos sync to your Drive/OneDrive with the wardrobe; "Stop using my photos" deletes them. |
+| Show on me: the outfit on you, 4 poses × 7 scenes (white studio, street, café, park, beach, evening, office), turn between front, ¾, side and back | Works through the Wearwise API (OpenAI image model), about 25 s per picture. Other angles are matched to the front picture. Pictures are kept on the device (last 60), not synced. |
 | Swap a piece, try a piece in another colour, add or remove pieces, lock an item ("Outfits with this") | Works. |
 | Rate, save, rename, "I wore this today", build an outfit from scratch | Works. |
 | Missing pieces → shopping list, linked back to the outfit and event date | Works. |
@@ -40,7 +43,6 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 - Background removal from item photos.
 - Automatic weather forecast for the date and location.
 - Device location, mall detection and real store/product feeds (`StoreDirectory` is the hook).
-- Body profile photos and "see it on me" preview.
 - Trend intelligence, multiple profiles (kids), notifications.
 
 ## Photo tagging setup

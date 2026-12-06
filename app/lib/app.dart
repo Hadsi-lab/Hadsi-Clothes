@@ -5,13 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/create/create_screen.dart';
 import 'features/outfits/outfits_screen.dart';
+import 'features/profile/profile_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/shop/shop_screen.dart';
 import 'features/today/today_screen.dart';
+import 'features/try_on/try_on_screen.dart';
 import 'features/wardrobe/item_detail_screen.dart';
 import 'features/wardrobe/item_edit_screen.dart';
 import 'features/wardrobe/wardrobe_screen.dart';
 import 'models/catalog.dart';
+import 'models/outfit.dart';
 import 'services/auth/auth_service.dart';
 import 'services/sync/sync_service.dart';
 
@@ -33,6 +36,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/signin', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/try-on', builder: (_, s) => TryOnScreen(outfit: s.extra! as Outfit)),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [

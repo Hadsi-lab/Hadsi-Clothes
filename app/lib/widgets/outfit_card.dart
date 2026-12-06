@@ -48,6 +48,11 @@ class OutfitCard extends ConsumerWidget {
               children: [
                 Expanded(child: Text(outfit.title, style: t.titleMedium)),
                 IconButton(
+                  tooltip: 'Show on me',
+                  icon: const Icon(Icons.accessibility_new),
+                  onPressed: () => context.push('/try-on', extra: outfit),
+                ),
+                IconButton(
                   tooltip: outfit.saved ? 'Saved' : 'Save outfit',
                   icon: Icon(outfit.saved ? Icons.bookmark : Icons.bookmark_border),
                   onPressed: () => onChanged(outfit.copyWith(saved: !outfit.saved)),
@@ -63,7 +68,7 @@ class OutfitCard extends ConsumerWidget {
                 ),
               ],
             ),
-            if (slots.isEmpty)
+            if (slots.isEmpty && outfit.missing.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text('No pieces from your wardrobe yet.', style: t.bodyMedium),

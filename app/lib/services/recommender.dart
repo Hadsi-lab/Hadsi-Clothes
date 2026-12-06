@@ -130,6 +130,11 @@ class Recommender {
       _addLayers(c, ranked, ctx, needs);
       c.score = _comboScore(c, prefs);
     }
+    // Idea pieces in one outfit are cut for the same wardrobe (no menswear suit trousers with heels).
+    candidates.removeWhere((c) {
+      final cut = c.items.values.map((s) => ideaAudience(s.item.id)).whereType<StyleAudience>().toSet();
+      return cut.contains(StyleAudience.menswear) && cut.contains(StyleAudience.womenswear);
+    });
     // While the wardrobe has something to offer, every outfit uses at least one owned piece.
     if (candidates.any((c) => c.ownsMain)) candidates.removeWhere((c) => !c.ownsMain);
     candidates.sort((a, b) => b.score.compareTo(a.score));

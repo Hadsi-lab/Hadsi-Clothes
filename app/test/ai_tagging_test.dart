@@ -47,6 +47,10 @@ class FakeAi implements AiProvider {
   @override
   bool get canTagPhotos => true;
   @override
+  bool get canTryOn => false;
+  @override
+  Future<Uint8List> tryOn(TryOnRequest request) => throw UnimplementedError();
+  @override
   Future<OutfitContext> parseRequest(String text, {DateTime? now}) async => const OutfitContext();
   @override
   Future<ItemTags?> tagItem(List<Uint8List> photos) async {

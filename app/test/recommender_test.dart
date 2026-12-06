@@ -146,6 +146,18 @@ void main() {
       }
     });
 
+    test('an idea never mixes menswear-only and womenswear-only pieces', () {
+      for (final e in EventType.values) {
+        for (final o in rec.suggest(const [], OutfitContext(event: e, temperatureC: 18), ideas: all, now: now)) {
+          final cuts = o.missing
+              .map((m) => kIdeaPieces.where((p) => p.name == m.description).firstOrNull?.audience)
+              .whereType<StyleAudience>()
+              .toSet();
+          expect(cuts.containsAll([StyleAudience.menswear, StyleAudience.womenswear]), isFalse, reason: '$e');
+        }
+      }
+    });
+
     test('fresh ideas ignore the wardrobe', () {
       final out = rec.suggest(wardrobe, const OutfitContext(event: EventType.dinner), ideas: all, ideasOnly: true, now: now);
       expect(out.every((o) => o.items.isEmpty && o.missing.isNotEmpty), isTrue);

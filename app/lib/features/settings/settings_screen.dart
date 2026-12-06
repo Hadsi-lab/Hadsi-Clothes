@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories.dart';
@@ -152,6 +153,13 @@ class SettingsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text('App', style: t.titleSmall),
+          ),
+          ListTile(
+            leading: const Icon(Icons.accessibility_new),
+            title: const Text('Your style and photos'),
+            subtitle: const Text('Clothes to suggest, and photos to show outfits on you'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/profile'),
           ),
           ListTile(
             leading: const Icon(Icons.auto_awesome_outlined),

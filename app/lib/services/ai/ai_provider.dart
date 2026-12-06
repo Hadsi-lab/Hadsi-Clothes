@@ -78,7 +78,7 @@ class ItemTags {
 
 enum TagConfidence { low, medium, high }
 
-/// Why photo tagging didn't work, in words the user can act on.
+/// Why an AI feature (photo tagging, Show on me) didn't work, in words the user can act on.
 class TaggingException implements Exception {
   const TaggingException(this.reason, this.message);
   final TaggingFailure reason;
@@ -90,6 +90,74 @@ class TaggingException implements Exception {
 
 enum TaggingFailure { signInRequired, limitReached, badPhoto, offline, failed }
 
+enum TryOnPose {
+  standing('Standing'),
+  walking('Walking'),
+  sitting('Sitting'),
+  leaning('Leaning');
+
+  const TryOnPose(this.label);
+  final String label;
+}
+
+enum TryOnScene {
+  studio('Studio (white)'),
+  street('Street'),
+  cafe('Café'),
+  park('Park'),
+  beach('Beach'),
+  evening('Evening out'),
+  office('Office');
+
+  const TryOnScene(this.label);
+  final String label;
+}
+
+enum TryOnAngle {
+  front('Front', 'front'),
+  threeQuarter('¾ turn', 'three_quarter'),
+  side('Side', 'side'),
+  back('Back', 'back');
+
+  const TryOnAngle(this.label, this.wire);
+  final String label;
+  final String wire;
+}
+
+/// One piece of the outfit to show: the user's own photo of it if they have
+/// one, otherwise a description such as "Tan suede loafers".
+class TryOnPiece {
+  const TryOnPiece({required this.slot, required this.description, this.colour, this.photo});
+  final String slot;
+  final String description;
+  final String? colour;
+  final Uint8List? photo;
+}
+
+/// Everything needed for one "Show on me" picture.
+class TryOnRequest {
+  const TryOnRequest({
+    required this.personPhotos,
+    required this.pieces,
+    this.pose = TryOnPose.standing,
+    this.scene = TryOnScene.studio,
+    this.angle = TryOnAngle.front,
+    this.reference,
+    this.heightCm,
+  });
+
+  /// The user's face and full-body photos (up to 4).
+  final List<Uint8List> personPhotos;
+  final List<TryOnPiece> pieces;
+  final TryOnPose pose;
+  final TryOnScene scene;
+  final TryOnAngle angle;
+
+  /// An earlier picture of the same outfit and scene, so other angles match it.
+  final Uint8List? reference;
+  final int? heightCm;
+}
+
 /// The AI features Wearwise needs. Any model provider can implement this
 /// (Anthropic, OpenAI, Google, on-device models) behind the backend API.
 abstract class AiProvider {
@@ -98,12 +166,18 @@ abstract class AiProvider {
   /// Whether [tagItem] can return anything.
   bool get canTagPhotos;
 
+  /// Whether [tryOn] can make pictures.
+  bool get canTryOn;
+
   /// Turn a plain-language request into a structured context.
   Future<OutfitContext> parseRequest(String text, {DateTime? now});
 
   /// Suggest tags from photos of one item (up to 5 are used). Returns null
   /// when the provider can't tag; throws [TaggingException] when it failed.
   Future<ItemTags?> tagItem(List<Uint8List> photos);
+
+  /// A JPEG of the user wearing the outfit. Throws [TaggingException] on failure.
+  Future<Uint8List> tryOn(TryOnRequest request);
 }
 
 /// Default provider: no network, rule-based parsing, no photo tagging.
@@ -117,9 +191,16 @@ class RuleBasedAi implements AiProvider {
   bool get canTagPhotos => false;
 
   @override
+  bool get canTryOn => false;
+
+  @override
   Future<OutfitContext> parseRequest(String text, {DateTime? now}) async =>
       const RequestParser().parse(text, now: now);
 
   @override
   Future<ItemTags?> tagItem(List<Uint8List> photos) async => null;
+
+  @override
+  Future<Uint8List> tryOn(TryOnRequest request) async => throw const TaggingException(
+      TaggingFailure.failed, 'Show on me needs the Wearwise server, which isn\'t connected in this version.');
 }

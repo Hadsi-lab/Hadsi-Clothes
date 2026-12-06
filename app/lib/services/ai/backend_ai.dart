@@ -26,7 +26,7 @@ class BackendAi implements AiProvider {
   final AiProvider _local;
 
   static const maxPhotos = 5;
-  static const _guestMessage = 'Sign in with Google or Microsoft to fill in details from photos.';
+  static const _guestMessage = 'Sign in with Google or Microsoft to use this.';
   bool _signedIn = false;
 
   @override
@@ -36,6 +36,9 @@ class BackendAi implements AiProvider {
   bool get canTagPhotos => true;
 
   @override
+  bool get canTryOn => true;
+
+  @override
   Future<OutfitContext> parseRequest(String text, {DateTime? now}) => _local.parseRequest(text, now: now);
 
   @override
@@ -43,45 +46,75 @@ class BackendAi implements AiProvider {
     if (photos.isEmpty) return null;
     final body = jsonEncode({'photos': [for (final p in photos.take(maxPhotos)) base64Encode(p)]});
 
-    var res = await _post(body, forceRefresh: false);
-    if (res.statusCode == 401 && _signedIn) res = await _post(body, forceRefresh: true); // token may have just expired
+    final res = await _call('/v1/tag-item', body, 'photo tagging');
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    return ItemTags.fromJson(json['tags'] as Map<String, dynamic>);
+  }
 
-    if (res.statusCode == 200) {
-      final json = jsonDecode(res.body) as Map<String, dynamic>;
-      return ItemTags.fromJson(json['tags'] as Map<String, dynamic>);
+  @override
+  Future<Uint8List> tryOn(TryOnRequest r) async {
+    final body = jsonEncode({
+      'person_photos': [for (final p in r.personPhotos.take(4)) base64Encode(p)],
+      'pieces': [
+        for (final p in r.pieces.take(7))
+          {
+            'slot': p.slot,
+            'description': p.description,
+            'colour': p.colour,
+            if (p.photo != null) 'photo': base64Encode(p.photo!),
+          },
+      ],
+      'pose': r.pose.name,
+      'scene': r.scene.name,
+      'angle': r.angle.wire,
+      if (r.reference != null) 'reference': base64Encode(r.reference!),
+      'height_cm': r.heightCm,
+      'consent': true,
+    });
+    final res = await _call('/v1/try-on', body, 'Show on me', timeout: const Duration(seconds: 180));
+    return base64Decode((jsonDecode(res.body) as Map<String, dynamic>)['image'] as String);
+  }
+
+  /// POSTs to the API, retrying once with a fresh token, and turns errors into [TaggingException]s.
+  Future<http.Response> _call(String path, String body, String feature,
+      {Duration timeout = const Duration(seconds: 100)}) async {
+    var res = await _post(path, body, forceRefresh: false, timeout: timeout);
+    if (res.statusCode == 401 && _signedIn) {
+      res = await _post(path, body, forceRefresh: true, timeout: timeout); // token may have just expired
     }
+    if (res.statusCode == 200) return res;
     final detail = _detail(res.body);
     throw switch (res.statusCode) {
-      401 => TaggingException(TaggingFailure.signInRequired,
-          _signedIn ? (detail ?? 'Reconnect your account to use photo tagging.') : _guestMessage),
-      429 => TaggingException(TaggingFailure.limitReached, detail ?? 'Photo tagging limit reached for today.'),
+      401 => TaggingException(
+          TaggingFailure.signInRequired, _signedIn ? (detail ?? 'Reconnect your account to use $feature.') : _guestMessage),
+      429 => TaggingException(TaggingFailure.limitReached, detail ?? 'Daily limit for $feature reached.'),
       400 || 413 || 422 => TaggingException(TaggingFailure.badPhoto, detail ?? 'These photos couldn\'t be read.'),
-      _ => TaggingException(TaggingFailure.failed, detail ?? 'Photo tagging isn\'t working right now.'),
+      _ => TaggingException(TaggingFailure.failed, detail ?? '${feature[0].toUpperCase()}${feature.substring(1)} isn\'t working right now.'),
     };
   }
 
-  Future<http.Response> _post(String body, {required bool forceRefresh}) async {
+  Future<http.Response> _post(String path, String body, {required bool forceRefresh, required Duration timeout}) async {
     final ({String token, String provider})? who;
     try {
       who = await credentials(forceRefresh: forceRefresh);
       _signedIn = who != null;
     } catch (_) {
-      throw const TaggingException(TaggingFailure.signInRequired, 'Reconnect your account to use photo tagging.');
+      throw const TaggingException(TaggingFailure.signInRequired, 'Reconnect your account to use this.');
     }
     // Guests send no token; the API answers 401 (or tags, on a dev server).
     try {
       return await _http
           .post(
-            Uri.parse('$baseUrl/v1/tag-item'),
+            Uri.parse('$baseUrl$path'),
             headers: {
               'Content-Type': 'application/json',
               if (who != null) ...{'Authorization': 'Bearer ${who.token}', 'X-Wearwise-Provider': who.provider},
             },
             body: body,
           )
-          .timeout(const Duration(seconds: 100));
+          .timeout(timeout);
     } on TimeoutException {
-      throw const TaggingException(TaggingFailure.failed, 'Photo tagging took too long. Try again.');
+      throw const TaggingException(TaggingFailure.failed, 'That took too long. Try again.');
     } on http.ClientException {
       throw const TaggingException(TaggingFailure.offline, 'Couldn\'t reach Wearwise. Check your connection.');
     }

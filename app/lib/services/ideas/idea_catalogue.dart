@@ -42,6 +42,13 @@ class IdeaPiece {
 const kIdeaPrefix = 'idea:';
 bool isIdeaId(String id) => id.startsWith(kIdeaPrefix);
 
+/// Who an idea piece is cut for, or null for wardrobe ids.
+StyleAudience? ideaAudience(String id) {
+  if (!isIdeaId(id)) return null;
+  final i = int.tryParse(id.substring(kIdeaPrefix.length));
+  return i == null || i >= kIdeaPieces.length ? null : kIdeaPieces[i].audience;
+}
+
 /// Classic, widely available pieces. The recommender combines them like
 /// wardrobe items to build outfit ideas for anything the wardrobe can't cover.
 const List<IdeaPiece> kIdeaPieces = [
