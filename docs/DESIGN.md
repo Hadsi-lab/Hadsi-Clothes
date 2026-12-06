@@ -197,7 +197,7 @@ Desktop: left sidebar with the same sections; editor uses a split view (wardrobe
 | On-device ML | Background removal (MediaPipe / ML Kit selfie & subject segmentation), colour extraction |
 | Auth | Google Sign-In, MSAL (Microsoft) → OIDC tokens |
 | User data storage | Google Drive API v3 (appDataFolder) / Microsoft Graph (OneDrive approot) |
-| Backend (stateless, no user wardrobe stored) | Python FastAPI on Cloud Run or Azure Container Apps |
+| Backend (no user wardrobe stored) | Cloudflare Worker (free plan): serves the web app and the API; one SQLite Durable Object per user for daily limits and the encrypted Google refresh token |
 | AI services | Vision-language model for tagging and explanations; image embeddings (CLIP-style) for similarity; LLM for outfit reasoning |
 | Catalogue and trends DB | Postgres + pgvector (store products, trend signals; no personal data) |
 | Weather | Open-Meteo (free, global) or a commercial provider |
@@ -223,9 +223,9 @@ Desktop: left sidebar with the same sections; editor uses a split view (wardrobe
 ```
 
 - The **user's Drive is the source of truth** for wardrobe, outfits, ratings and photos.
-- The backend processes requests **transiently** and keeps no personal data. Logs are scrubbed.
+- The backend processes photos **transiently** and keeps no wardrobe or photos. It stores only daily usage counts and, for Google on the web, an encrypted refresh token.
 - **Show on me (built)**: with the user's consent (18+, own photos), their face and full-body photos and the outfit (their photos of owned pieces, descriptions of pieces to buy) go to the API, which asks an image model for a full-length photo in the chosen pose, scene and angle. The front view is sent back as a reference when other angles are made, so they match. Nothing is stored on the server. Pictures are kept on the device only.
-- **Photo tagging (built)**: the app sends up to 5 item photos with the user's Google or Microsoft access token. The API checks the token with Google/Microsoft, strips photo metadata (including GPS), shrinks photos to 1024 px and asks the configured model (OpenAI by default, or Claude) for tags in a fixed JSON schema. Nothing is stored. Each user can tag up to 150 items a day.
+- **Photo tagging (built)**: the app sends up to 5 item photos with the user's Google or Microsoft access token. The app has already stripped photo metadata (including GPS) and shrunk photos to 1600 px. The API checks the token with Google/Microsoft and asks the configured model (OpenAI by default, or Claude) for tags in a fixed JSON schema. Nothing is stored. Each user can tag up to 150 items a day.
 - Item **embeddings** are computed once and stored with the item in the user's Drive, so later outfit requests send vectors and tags, not photos.
 
 ### 5.3 Data model (stored as JSON + images in user's Drive)

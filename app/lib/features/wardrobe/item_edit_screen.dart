@@ -8,6 +8,7 @@ import '../../data/repositories.dart';
 import '../../models/catalog.dart';
 import '../../models/wardrobe_item.dart';
 import '../../services/ai/ai_provider.dart';
+import '../../services/photo_cleaner.dart';
 import '../../services/providers.dart';
 import '../../widgets/common.dart';
 
@@ -102,7 +103,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       if (files.isEmpty) return;
       setState(() => _busy = true);
       final notifier = ref.read(wardrobeProvider.notifier);
-      final bytes = [for (final f in files) await f.readAsBytes()];
+      final bytes = [for (final f in files) await cleanPhoto(await f.readAsBytes())];
       for (final b in bytes) {
         _photoIds.add(await notifier.addPhoto(b));
       }

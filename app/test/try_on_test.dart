@@ -127,7 +127,7 @@ void main() {
     });
   });
 
-  test('BackendAi.tryOn posts photos, pieces, pose, scene and angle', () async {
+  test('BackendAi.tryOn uploads photos as files with the outfit, pose, scene and angle', () async {
     late http.Request sent;
     final ai = BackendAi(
       baseUrl: 'https://api.test',
@@ -148,13 +148,20 @@ void main() {
     ));
     expect(img, [1, 2]);
     expect(sent.url.path, '/v1/try-on');
-    final body = jsonDecode(sent.body) as Map<String, dynamic>;
-    expect(body['pose'], 'walking');
-    expect(body['scene'], 'cafe');
-    expect(body['angle'], 'three_quarter');
-    expect(body['consent'], isTrue);
-    expect(body['reference'], isNotNull);
-    expect((body['pieces'] as List).single['photo'], isNotNull);
+    expect(sent.headers['content-type'], startsWith('multipart/form-data'));
+    expect(sent.headers['authorization'], 'Bearer t');
+    final form = latin1.decode(sent.bodyBytes);
+    final meta = jsonDecode(RegExp(r'name="meta"\r\n(?:.*\r\n)*?\r\n(.*)\r\n').firstMatch(form)!.group(1)!) as Map;
+    expect(meta['pose'], 'walking');
+    expect(meta['scene'], 'cafe');
+    expect(meta['angle'], 'three_quarter');
+    expect(meta['consent'], isTrue);
+    expect(meta['height_cm'], 170);
+    expect((meta['pieces'] as List).single, {'slot': 'Top', 'description': 'Navy shirt', 'colour': 'navy', 'hasPhoto': true});
+    for (final field in ['person', 'piece_0', 'reference']) {
+      expect(form, contains('name="$field"; filename="$field.jpg"'));
+    }
+    expect(form, isNot(contains(base64Encode(pixel))), reason: 'photos go as bytes, not base64');
   });
 
   group('Show on me screen', () {

@@ -12,7 +12,10 @@ import 'ai_provider.dart';
 /// account (guests).
 typedef ApiCredentials = Future<({String token, String provider})?> Function({bool forceRefresh});
 
-/// Photo tagging through the Wearwise API (see backend/). The API holds the
+/// Builds one request to the API; called again for the retry, since a request can be sent only once.
+typedef _Request = http.BaseRequest Function(Uri url);
+
+/// Photo tagging and Show on me through the Wearwise API (see worker/). The API holds the
 /// model key and talks to OpenAI or Claude; photos are not stored there.
 /// Request parsing stays on the device.
 class BackendAi implements AiProvider {
@@ -45,38 +48,46 @@ class BackendAi implements AiProvider {
   Future<ItemTags?> tagItem(List<Uint8List> photos) async {
     if (photos.isEmpty) return null;
     final body = jsonEncode({'photos': [for (final p in photos.take(maxPhotos)) base64Encode(p)]});
-
-    final res = await _call('/v1/tag-item', body, 'photo tagging');
+    final res = await _call('/v1/tag-item', (url) => http.Request('POST', url)
+      ..headers['Content-Type'] = 'application/json'
+      ..body = body, 'photo tagging');
     final json = jsonDecode(res.body) as Map<String, dynamic>;
     return ItemTags.fromJson(json['tags'] as Map<String, dynamic>);
   }
 
   @override
   Future<Uint8List> tryOn(TryOnRequest r) async {
-    final body = jsonEncode({
-      'person_photos': [for (final p in r.personPhotos.take(4)) base64Encode(p)],
+    final pieces = r.pieces.take(7).toList();
+    final meta = jsonEncode({
       'pieces': [
-        for (final p in r.pieces.take(7))
-          {
-            'slot': p.slot,
-            'description': p.description,
-            'colour': p.colour,
-            if (p.photo != null) 'photo': base64Encode(p.photo!),
-          },
+        for (final p in pieces) {'slot': p.slot, 'description': p.description, 'colour': p.colour, 'hasPhoto': p.photo != null},
       ],
       'pose': r.pose.name,
       'scene': r.scene.name,
       'angle': r.angle.wire,
-      if (r.reference != null) 'reference': base64Encode(r.reference!),
       'height_cm': r.heightCm,
       'consent': true,
     });
-    final res = await _call('/v1/try-on', body, 'Show on me', timeout: const Duration(seconds: 180));
+    // Photos go as files, not base64: smaller, and the server passes them straight on.
+    http.MultipartFile jpeg(String field, Uint8List bytes) => http.MultipartFile.fromBytes(field, bytes, filename: '$field.jpg');
+    final res = await _call(
+      '/v1/try-on',
+      (url) => http.MultipartRequest('POST', url)
+        ..fields['meta'] = meta
+        ..files.addAll([
+          for (final p in r.personPhotos.take(4)) jpeg('person', p),
+          for (final (i, p) in pieces.indexed)
+            if (p.photo != null) jpeg('piece_$i', p.photo!),
+          if (r.reference != null) jpeg('reference', r.reference!),
+        ]),
+      'Show on me',
+      timeout: const Duration(seconds: 180),
+    );
     return base64Decode((jsonDecode(res.body) as Map<String, dynamic>)['image'] as String);
   }
 
   /// POSTs to the API, retrying once with a fresh token, and turns errors into [TaggingException]s.
-  Future<http.Response> _call(String path, String body, String feature,
+  Future<http.Response> _call(String path, _Request body, String feature,
       {Duration timeout = const Duration(seconds: 100)}) async {
     var res = await _post(path, body, forceRefresh: false, timeout: timeout);
     if (res.statusCode == 401 && _signedIn) {
@@ -93,7 +104,7 @@ class BackendAi implements AiProvider {
     };
   }
 
-  Future<http.Response> _post(String path, String body, {required bool forceRefresh, required Duration timeout}) async {
+  Future<http.Response> _post(String path, _Request body, {required bool forceRefresh, required Duration timeout}) async {
     final ({String token, String provider})? who;
     try {
       who = await credentials(forceRefresh: forceRefresh);
@@ -103,16 +114,9 @@ class BackendAi implements AiProvider {
     }
     // Guests send no token; the API answers 401 (or tags, on a dev server).
     try {
-      return await _http
-          .post(
-            Uri.parse('$baseUrl$path'),
-            headers: {
-              'Content-Type': 'application/json',
-              if (who != null) ...{'Authorization': 'Bearer ${who.token}', 'X-Wearwise-Provider': who.provider},
-            },
-            body: body,
-          )
-          .timeout(timeout);
+      final req = body(Uri.parse('$baseUrl$path'));
+      if (who != null) req.headers.addAll({'Authorization': 'Bearer ${who.token}', 'X-Wearwise-Provider': who.provider});
+      return await http.Response.fromStream(await _http.send(req).timeout(timeout)).timeout(timeout);
     } on TimeoutException {
       throw const TaggingException(TaggingFailure.failed, 'That took too long. Try again.');
     } on http.ClientException {

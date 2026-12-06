@@ -4,18 +4,18 @@ import '../models/outfit.dart';
 import '../models/outfit_context.dart';
 import 'ai/ai_provider.dart';
 import 'ai/backend_ai.dart';
+import 'api_config.dart';
 import 'auth/auth_service.dart';
 import 'recommender.dart';
 import 'shop/store_directory.dart';
 
-/// Wearwise API address, e.g. https://api.wearwise.au (--dart-define=WEARWISE_API_URL=...).
-/// Without it, photo tagging is off and everything runs on the device.
-const kWearwiseApiUrl = String.fromEnvironment('WEARWISE_API_URL');
-
+/// Photo tagging and Show on me go through the Wearwise server when there is one
+/// (see [wearwiseApiUrl]); otherwise everything runs on the device.
 final aiProvider = Provider<AiProvider>((ref) {
-  if (kWearwiseApiUrl.isEmpty) return const RuleBasedAi();
+  final url = wearwiseApiUrl;
+  if (url == null) return const RuleBasedAi();
   return BackendAi(
-    baseUrl: kWearwiseApiUrl.endsWith('/') ? kWearwiseApiUrl.substring(0, kWearwiseApiUrl.length - 1) : kWearwiseApiUrl,
+    baseUrl: url,
     credentials: ({bool forceRefresh = false}) async {
       final auth = ref.read(authProvider);
       if (!auth.isCloud) return null;

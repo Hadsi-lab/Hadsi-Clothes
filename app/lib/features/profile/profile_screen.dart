@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories.dart';
 import '../../models/body_profile.dart';
 import '../../services/ideas/idea_catalogue.dart';
+import '../../services/photo_cleaner.dart';
 import '../../services/providers.dart';
 import '../../services/try_on.dart';
 import '../../widgets/common.dart';
@@ -190,7 +191,7 @@ class _PhotoSection extends ConsumerWidget {
       final n = ref.read(profileProvider.notifier);
       for (final f in files) {
         if (ref.read(profileProvider).photos.length >= BodyProfile.maxPhotos) break;
-        await n.addPhoto(await f.readAsBytes(), kind);
+        await n.addPhoto(await cleanPhoto(await f.readAsBytes()), kind);
       }
     } catch (e) {
       if (context.mounted) showSnack(context, 'Couldn\'t add photo: $e');

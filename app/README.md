@@ -25,7 +25,7 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 | Guest → account upgrade | Settings → Back up and sync uploads everything already on the device. |
 | Sign out / delete | Sign-out syncs first, then removes that account's data from the device. "Delete all my data" also deletes it from Drive/OneDrive. |
 | Wardrobe: add/edit/delete items, several photos each (camera or gallery), colours, pattern, formality, warmth, seasons, waterproof, activewear, brand, size, material, status | Works. Saved on the device and synced when signed in. |
-| Fill in item details from photos (name, category, colours, pattern, formality, warmth, seasons, waterproof, activewear; brand, size and fabric when a label is visible) | Works through the Wearwise API ([`../backend`](../backend/README.md)) when the app is built with `WEARWISE_API_URL`. Runs automatically for new items; "Fill in from photos" for existing ones. Never overwrites what you've typed; Undo puts everything back. Needs a Google or Microsoft sign-in. |
+| Fill in item details from photos (name, category, colours, pattern, formality, warmth, seasons, waterproof, activewear; brand, size and fabric when a label is visible) | Works through the Wearwise server ([`../worker`](../worker/README.md)). Photos are turned upright, stripped of location/camera details and shrunk to 1600 px on the device first. Runs automatically for new items; "Fill in from photos" for existing ones. Never overwrites what you've typed; Undo puts everything back. Needs a Google or Microsoft sign-in. |
 | Plain-language outfit requests ("Picnic on Saturday afternoon, indoors, 20 degrees, no rain") turned into editable details | Works (rule-based parser). |
 | Outfit suggestions from your wardrobe, with reasons | Works (rule-based recommender, learns from your star ratings). |
 | Outfit ideas when the wardrobe is empty or missing a piece: specific pieces to buy ("Tan suede loafers"), "Fresh ideas to shop", "Add all to list" | Works. Ideas come from a built-in list of classic pieces, filtered by Menswear / Womenswear / Everything. |
@@ -45,15 +45,13 @@ To try suggestions straight away: **Continue without an account → Settings (ge
 - Device location, mall detection and real store/product feeds (`StoreDirectory` is the hook).
 - Trend intelligence, multiple profiles (kids), notifications.
 
-## Photo tagging setup
+## Server setup
 
-Run the API (see [`../backend/README.md`](../backend/README.md)), then build the app with its address:
+Photo tagging, Show on me and staying signed in to Google on the web use the Wearwise server ([`../worker/README.md`](../worker/README.md)), which also hosts the web app.
 
-```bash
-flutter run -d chrome --dart-define=WEARWISE_API_URL=http://localhost:8787
-```
-
-Without `WEARWISE_API_URL` the "Fill in from photos" button is hidden and nothing leaves the device.
+- **Web**: uses the server at its own address. Nothing to set.
+- **Phones**: build with `--dart-define=WEARWISE_API_URL=https://wearwise.<your-subdomain>.workers.dev`.
+- **No server** (e.g. a static preview): `--dart-define=WEARWISE_API_URL=none`. "Fill in from photos" and Show on me are hidden and nothing leaves the device.
 
 ## Sign-in setup
 
@@ -73,7 +71,7 @@ Optional: `--dart-define=MS_TENANT=consumers` to allow personal Microsoft accoun
 1. Create a project and enable the **Google Drive API**.
 2. **OAuth consent screen**: add the scopes `openid`, `email`, `profile` and `.../auth/drive.appdata`. Add yourself as a test user while the app is in testing.
 3. **Credentials → Create OAuth client ID**:
-   - **Web application**: add your site origins (e.g. `http://localhost:5000` and your production URL) under *Authorised JavaScript origins*. This ID is `GOOGLE_WEB_CLIENT_ID` and is also used by Android.
+   - **Web application**: add your site origins (e.g. `http://localhost:5000` and your production URL) under *Authorised JavaScript origins*. This ID is `GOOGLE_WEB_CLIENT_ID` and is also used by Android. Its *client secret* goes only on the server (`GOOGLE_CLIENT_SECRET`, see the server README), never in the app.
    - **Android**: package `au.wearwise.wearwise` plus the SHA-1 of your signing key (`cd android && ./gradlew signingReport`).
    - **iOS**: bundle ID `au.wearwise.wearwise`. This ID is `GOOGLE_IOS_CLIENT_ID`. Put its *iOS URL scheme* in `ios/Flutter/Wearwise.xcconfig`.
 
@@ -88,7 +86,7 @@ Optional: `--dart-define=MS_TENANT=consumers` to allow personal Microsoft accoun
 
 ### Known limits
 
-- **Google on the web**: browsers only get one-hour Google tokens without a server. After the page is reloaded or an hour passes, the app shows **Reconnect Google Drive**; one click continues. Fixing this needs a small token-exchange backend (planned with the AI backend). Phones are not affected, and neither is Microsoft (its web sessions renew for 24 hours, then need a sign-in).
+- **Google on the web**: browsers only get one-hour Google tokens, so the server keeps the user signed in (up to 180 days of inactivity). Google gives the long-lived access only the first time someone agrees; if a user had already agreed before the server was set up, they may see **Reconnect Google Drive** hourly until they remove Wearwise at myaccount.google.com/connections and sign in again. Without the server, the app falls back to hourly reconnects. Microsoft web sessions renew for 24 hours, then need a sign-in.
 - **Two devices editing the same item at the same moment**: the later edit wins for that item. Different items never overwrite each other.
 - **OneDrive**: single files over 4 MB are refused; photos are resized to 1600 px when added, so they stay well under that.
 
