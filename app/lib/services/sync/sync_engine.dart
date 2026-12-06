@@ -93,6 +93,8 @@ class SyncEngine {
     final referenced = <String>{
       for (final item in merged.docs[Collection.items.name]!.values)
         ...List<String>.from(item['photoIds'] as List? ?? const []),
+      for (final profile in merged.docs[Collection.profile.name]!.values)
+        for (final p in (profile['photos'] as List? ?? const [])) (p as Map)['id'] as String,
     };
     final deadPhotos = {
       for (final k in merged.tombstones.keys)

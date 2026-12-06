@@ -46,14 +46,16 @@ void main() {
     expect(find.text('Navy chinos'), findsWidgets);
 
     // No shoes in the wardrobe, so the outfit asks for some.
-    expect(find.text('Missing to complete this look'), findsWidgets);
+    expect(find.text('To complete this look'), findsWidgets);
     await tester.tap(find.text('Add to list').first);
     await tester.pumpAndSettle();
     expect(store.all(Collection.shopping), hasLength(1));
     expect(store.all(Collection.outfits), hasLength(1), reason: 'outfit saved so the list entry links to it');
 
+    final wanted = store.all(Collection.shopping).values.single['description'] as String;
+    expect(wanted, isNot(contains('Everyday shoes')), reason: 'a specific shoe idea, not a generic need');
     await tester.tap(find.text('Shop').last);
     await tester.pumpAndSettle();
-    expect(find.text('Everyday shoes in tan or brown'), findsOneWidget);
+    expect(find.text(wanted), findsOneWidget);
   });
 }

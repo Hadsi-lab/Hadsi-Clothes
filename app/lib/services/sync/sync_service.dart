@@ -89,7 +89,8 @@ class SyncService extends Notifier<SyncStatus> {
         ref
           ..invalidate(wardrobeProvider)
           ..invalidate(outfitsProvider)
-          ..invalidate(shoppingProvider);
+          ..invalidate(shoppingProvider)
+          ..invalidate(profileProvider);
       }
       final now = DateTime.now();
       await _store.put(Collection.settings, _key, {'lastSynced': now.toUtc().toIso8601String()});
@@ -145,6 +146,7 @@ Future<bool> signOutAndClear(WidgetRef ref, {bool force = false}) async {
       ..invalidate(wardrobeProvider)
       ..invalidate(outfitsProvider)
       ..invalidate(shoppingProvider)
+      ..invalidate(profileProvider)
       ..invalidate(outfitRequestProvider);
   }
   await ref.read(syncProvider.notifier).reset();

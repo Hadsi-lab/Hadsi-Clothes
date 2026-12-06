@@ -3,6 +3,7 @@ import 'package:wearwise/models/catalog.dart';
 import 'package:wearwise/models/outfit.dart';
 import 'package:wearwise/models/outfit_context.dart';
 import 'package:wearwise/models/wardrobe_item.dart';
+import 'package:wearwise/services/ideas/idea_catalogue.dart';
 import 'package:wearwise/services/recommender.dart';
 
 WardrobeItem item(
@@ -104,6 +105,51 @@ void main() {
     expect(out, hasLength(1));
     expect(out.first.items, isEmpty);
     expect(out.first.missing.map((m) => m.slot), containsAll([OutfitSlot.top, OutfitSlot.bottom, OutfitSlot.shoes]));
+  });
+
+  group('outfit ideas', () {
+    final all = ideaItems(StyleAudience.any);
+
+    test('empty wardrobe gets several complete ideas to shop', () {
+      const ctx = OutfitContext(event: EventType.picnic, temperatureC: 24, setting: Setting.outdoor);
+      final out = rec.suggest(const [], ctx, ideas: all, now: now);
+      expect(out.length, greaterThanOrEqualTo(3));
+      for (final o in out) {
+        expect(o.items, isEmpty);
+        expect(o.reason, startsWith('An idea to shop'));
+        final slots = o.missing.map((m) => m.slot).toSet();
+        expect(slots.contains(OutfitSlot.shoes), isTrue);
+        expect(slots.contains(OutfitSlot.onePiece) || slots.containsAll([OutfitSlot.top, OutfitSlot.bottom]), isTrue);
+        expect(o.missing.every((m) => m.colour != null), isTrue, reason: 'specific pieces with a colour');
+      }
+      expect(out.map((o) => o.missing.map((m) => m.description).join()).toSet().length, out.length);
+    });
+
+    test('ideas respect the occasion', () {
+      final run = rec.suggest(const [], const OutfitContext(event: EventType.run), ideas: all, now: now);
+      expect(run.first.missing.map((m) => m.description), contains('Running shoes'));
+      final wedding = rec.suggest(const [], const OutfitContext(event: EventType.wedding, temperatureC: 20),
+          ideas: ideaItems(StyleAudience.menswear), now: now);
+      final names = wedding.first.missing.map((m) => m.description).toList();
+      expect(names.any((n) => n.contains('Derby') || n.contains('brogues') || n.contains('loafers')), isTrue);
+      expect(names.any((n) => n.contains('dress') || n.contains('heels')), isFalse, reason: 'menswear only');
+    });
+
+    test('owned pieces come first and ideas only fill the gaps', () {
+      final noShoes = wardrobe.where((i) => i.category != ItemCategory.shoes).toList();
+      const ctx = OutfitContext(event: EventType.lunch, temperatureC: 22);
+      final out = rec.suggest(noShoes, ctx, ideas: all, now: now);
+      for (final o in out) {
+        expect(o.items.keys, containsAll([OutfitSlot.top, OutfitSlot.bottom]));
+        expect(o.missing.where((m) => m.slot == OutfitSlot.shoes), hasLength(1));
+        expect(kIdeaPieces.map((p) => p.name), contains(o.missing.firstWhere((m) => m.slot == OutfitSlot.shoes).description));
+      }
+    });
+
+    test('fresh ideas ignore the wardrobe', () {
+      final out = rec.suggest(wardrobe, const OutfitContext(event: EventType.dinner), ideas: all, ideasOnly: true, now: now);
+      expect(out.every((o) => o.items.isEmpty && o.missing.isNotEmpty), isTrue);
+    });
   });
 
   test('locked item is always used', () {

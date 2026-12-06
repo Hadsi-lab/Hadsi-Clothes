@@ -88,7 +88,16 @@ class OutfitCard extends ConsumerWidget {
             ],
             if (outfit.missing.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('Missing to complete this look', style: t.labelLarge?.copyWith(color: scheme.primary)),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    slots.isEmpty ? 'Pieces for this look' : 'To complete this look',
+                    style: t.labelLarge?.copyWith(color: scheme.primary),
+                  ),
+                ),
+                if (outfit.missing.length > 1)
+                  TextButton(onPressed: () => _addAllMissing(context, ref), child: const Text('Add all to list')),
+              ]),
               for (final m in outfit.missing) _MissingRow(piece: m, onAdd: () => _addMissing(context, ref, m)),
             ],
             const SizedBox(height: 8),
@@ -210,6 +219,30 @@ class OutfitCard extends ConsumerWidget {
         ),
       );
 
+  Future<void> _addAllMissing(BuildContext context, WidgetRef ref) async {
+    final list = ref.read(shoppingProvider.notifier);
+    var added = 0;
+    for (final m in outfit.missing) {
+      if (list.hasOpen(m.description)) continue;
+      await list.save(ShoppingItem(
+        id: newId(),
+        description: m.description,
+        category: m.slot.categories.first,
+        colour: m.colour,
+        neededBy: outfit.context.date,
+        outfitIds: [outfit.id],
+      ));
+      added++;
+    }
+    if (added > 0 && !outfit.saved) onChanged(outfit.copyWith(saved: true));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(added == 0 ? 'Already on your shopping list' : 'Added $added pieces to your shopping list'),
+        action: SnackBarAction(label: 'View', onPressed: () => context.go('/shop')),
+      ));
+    }
+  }
+
   Future<void> _addToList(BuildContext context, WidgetRef ref, ShoppingItem item) async {
     final list = ref.read(shoppingProvider.notifier);
     if (list.hasOpen(item.description)) {
@@ -267,7 +300,9 @@ class _MissingRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.add_shopping_cart),
+        leading: piece.colour != null && colourByName(piece.colour!) != null
+            ? ColourDot(piece.colour!, size: 20)
+            : const Icon(Icons.add_shopping_cart),
         title: Text(piece.description),
         subtitle: Text(piece.slot.label),
         trailing: TextButton(onPressed: onAdd, child: const Text('Add to list')),

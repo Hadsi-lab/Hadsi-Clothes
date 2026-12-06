@@ -6,6 +6,7 @@ import '../../data/repositories.dart';
 import '../../models/catalog.dart';
 import '../../models/outfit.dart';
 import '../../models/outfit_context.dart';
+import '../../services/ideas/idea_catalogue.dart';
 import '../../services/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/outfit_card.dart';
@@ -68,7 +69,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
     _suggest();
   }
 
-  void _suggest() {
+  void _suggest({bool ideasOnly = false}) {
     final ctx = _ctx.copyWith(location: _location.text.trim().isEmpty ? null : _location.text.trim());
     final notifier = ref.read(outfitRequestProvider.notifier)..setContext(ctx);
     final results = ref.read(recommenderProvider).suggest(
@@ -76,6 +77,8 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
           ctx,
           history: ref.read(outfitsProvider),
           locked: _locked,
+          ideas: ideaItems(ref.read(profileProvider).style),
+          ideasOnly: ideasOnly,
           idGen: newId,
         );
     notifier.setResults(results);
@@ -105,14 +108,15 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       onUnlock: (s) => setState(() => _locked.remove(s)),
       onUnderstand: _parseAndSuggest,
       onSuggest: _suggest,
+      onIdeas: () => _suggest(ideasOnly: true),
     );
 
     final list = results.isEmpty
         ? EmptyState(
             icon: Icons.auto_awesome,
-            title: wardrobeEmpty ? 'Add some clothes first' : 'Describe the occasion',
+            title: 'Describe the occasion',
             message: wardrobeEmpty
-                ? 'Suggestions come from the items in your wardrobe.'
+                ? 'Your wardrobe is empty, so you\'ll get outfit ideas to shop. Add clothes to get outfits from what you own.'
                 : 'e.g. "Picnic on Saturday afternoon, indoors, 20 degrees, no rain"',
           )
         : ListView.separated(
@@ -162,6 +166,7 @@ class _RequestForm extends ConsumerWidget {
     required this.onUnlock,
     required this.onUnderstand,
     required this.onSuggest,
+    required this.onIdeas,
   });
 
   final TextEditingController query;
@@ -172,6 +177,7 @@ class _RequestForm extends ConsumerWidget {
   final ValueChanged<OutfitSlot> onUnlock;
   final VoidCallback onUnderstand;
   final VoidCallback onSuggest;
+  final VoidCallback onIdeas;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -317,6 +323,19 @@ class _RequestForm extends ConsumerWidget {
           onPressed: onSuggest,
           icon: const Icon(Icons.auto_awesome),
           label: const Text('Suggest outfits'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: onIdeas,
+          icon: const Icon(Icons.lightbulb_outline),
+          label: const Text('Fresh ideas to shop'),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'Ideas use pieces you don\'t own yet. Anything your wardrobe can\'t cover is filled with ideas too.',
+            style: t.bodySmall,
+          ),
         ),
       ],
     );

@@ -110,7 +110,7 @@ void main() {
     await a.put(Collection.settings, 'auth', {'provider': 'google'});
     await sync(a);
     final data = jsonDecode(utf8.decode(drive.files[SyncEngine.dataFile]!)) as Map;
-    expect((data['collections'] as Map).keys, unorderedEquals(['items', 'outfits', 'shopping']));
+    expect((data['collections'] as Map).keys, unorderedEquals(['items', 'outfits', 'shopping', 'profile']));
   });
 
   test('old tombstones are dropped', () {

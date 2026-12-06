@@ -4,6 +4,7 @@ import '../models/catalog.dart';
 import '../models/outfit.dart';
 import '../models/outfit_context.dart';
 import '../models/wardrobe_item.dart';
+import 'ideas/idea_catalogue.dart';
 
 /// Weather facts the recommender derives from an [OutfitContext].
 class WeatherNeeds {
@@ -44,15 +45,25 @@ class Recommender {
   static const _perSlot = 8;
 
   /// Returns up to [count] outfits for [ctx], best first.
+  ///
+  /// [ideas] are pieces the user could buy (see idea_catalogue.dart). They fill
+  /// slots the wardrobe can't, and come back as [Outfit.missing] pieces. With
+  /// [ideasOnly] the wardrobe is ignored and every outfit is an idea to shop.
   List<Outfit> suggest(
     List<WardrobeItem> wardrobe,
     OutfitContext ctx, {
     List<Outfit> history = const [],
     int count = 5,
     Map<OutfitSlot, String> locked = const {},
+    List<WardrobeItem> ideas = const [],
+    bool ideasOnly = false,
     DateTime? now,
     String Function()? idGen,
   }) {
+    if (ideasOnly) {
+      wardrobe = const [];
+      locked = const {};
+    }
     final today = now ?? DateTime.now();
     final needs = WeatherNeeds(ctx);
     final prefs = _Preferences.from(history);
@@ -71,6 +82,17 @@ class Recommender {
             ..sort((a, b) => b.score.compareTo(a.score)))
           .take(_perSlot)
           .toList();
+      // Nothing owned fits this slot: borrow idea pieces, ranked below anything owned.
+      if (ranked[slot]!.isEmpty && lockedId == null && ideas.isNotEmpty) {
+        final penalty = wardrobe.isEmpty ? 0.0 : 0.3;
+        ranked[slot] = (ideas
+                .where((i) => _fitsSlot(i, slot) && _allowed(i, ctx))
+                .map((i) => _Scored(i, _itemScore(i, slot, ctx, needs, prefs, today) - penalty))
+                .toList()
+              ..sort((a, b) => b.score.compareTo(a.score)))
+            .take(_perSlot ~/ 2)
+            .toList();
+      }
     }
 
     final candidates = <_Candidate>[];
@@ -108,6 +130,8 @@ class Recommender {
       _addLayers(c, ranked, ctx, needs);
       c.score = _comboScore(c, prefs);
     }
+    // While the wardrobe has something to offer, every outfit uses at least one owned piece.
+    if (candidates.any((c) => c.ownsMain)) candidates.removeWhere((c) => !c.ownsMain);
     candidates.sort((a, b) => b.score.compareTo(a.score));
 
     // Prefer variety: skip outfits that repeat two main pieces of one already chosen.
@@ -138,11 +162,19 @@ class Recommender {
       for (final c in chosen)
         Outfit(
           id: nextId(),
-          items: {for (final e in c.items.entries) e.key: e.value.item.id},
-          missing: _missing(c, ctx, needs),
+          items: {
+            for (final e in c.items.entries)
+              if (!isIdeaId(e.value.item.id)) e.key: e.value.item.id,
+          },
+          missing: [
+            for (final e in c.items.entries)
+              if (isIdeaId(e.value.item.id))
+                MissingPiece(slot: e.key, description: e.value.item.name, colour: e.value.item.colours.firstOrNull),
+            ..._missing(c, ctx, needs),
+          ],
           context: ctx,
           score: c.score,
-          reason: _reason(c, ctx, needs),
+          reason: c.ownsMain ? _reason(c, ctx, needs) : 'An idea to shop. ${_reason(c, ctx, needs)}'.trim(),
         ),
     ];
   }
@@ -448,6 +480,9 @@ class _Candidate {
   _Candidate(Map<OutfitSlot, _Scored> items) : items = Map.of(items);
   final Map<OutfitSlot, _Scored> items;
   double score = 0;
+
+  /// True if at least one main piece comes from the wardrobe, not the idea list.
+  bool get ownsMain => items.entries.any((e) => Recommender._mainSlots.contains(e.key) && !isIdeaId(e.value.item.id));
 
   /// Primary colour of each clothing piece (bags and accessories excluded).
   List<String> get colours => [

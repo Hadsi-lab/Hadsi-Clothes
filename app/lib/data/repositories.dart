@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/body_profile.dart';
 import '../models/outfit.dart';
 import '../models/shopping_item.dart';
 import '../models/wardrobe_item.dart';
@@ -127,3 +128,47 @@ class ShoppingNotifier extends Notifier<List<ShoppingItem>> {
 }
 
 final shoppingProvider = NotifierProvider<ShoppingNotifier, List<ShoppingItem>>(ShoppingNotifier.new);
+
+/// The user's body profile (style, try-on photos, consent).
+class ProfileNotifier extends Notifier<BodyProfile> {
+  LocalStore get _store => ref.read(localStoreProvider);
+
+  @override
+  BodyProfile build() {
+    final doc = _store.get(Collection.profile, BodyProfile.id);
+    return doc == null ? BodyProfile(updatedAt: DateTime.utc(2000)) : BodyProfile.fromJson(doc);
+  }
+
+  Future<void> save(BodyProfile p) async {
+    await _store.put(Collection.profile, BodyProfile.id, p.toJson());
+    state = p;
+  }
+
+  Future<void> addPhoto(Uint8List bytes, ProfilePhotoKind kind) async {
+    final id = newId();
+    await _store.putPhoto(id, bytes);
+    await save(
+      state.copyWith(
+        photos: [
+          ...state.photos,
+          ProfilePhoto(id: id, kind: kind),
+        ],
+      ),
+    );
+  }
+
+  Future<void> removePhoto(String id) async {
+    await _store.deletePhoto(id);
+    await save(state.copyWith(photos: state.photos.where((p) => p.id != id).toList()));
+  }
+
+  /// Withdraws consent and deletes every profile photo.
+  Future<void> withdrawConsent() async {
+    for (final p in state.photos) {
+      await _store.deletePhoto(p.id);
+    }
+    await save(state.copyWith(photos: const [], withdrawConsent: true));
+  }
+}
+
+final profileProvider = NotifierProvider<ProfileNotifier, BodyProfile>(ProfileNotifier.new);

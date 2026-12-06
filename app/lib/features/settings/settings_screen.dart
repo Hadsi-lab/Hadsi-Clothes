@@ -77,6 +77,7 @@ class SettingsScreen extends ConsumerWidget {
         ..invalidate(wardrobeProvider)
         ..invalidate(outfitsProvider)
         ..invalidate(shoppingProvider)
+        ..invalidate(profileProvider)
         ..invalidate(outfitRequestProvider);
       await ref.read(syncProvider.notifier).reset();
       await ref.read(authProvider.notifier).signOut();

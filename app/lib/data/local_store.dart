@@ -10,6 +10,9 @@ enum Collection {
   outfits,
   shopping,
 
+  /// The user's body profile (doc id 'me'): style, photos for try-on, consent.
+  profile,
+
   /// Device-only settings (sign-in state, sync status). Never synced.
   settings,
 
@@ -19,7 +22,7 @@ enum Collection {
 }
 
 /// Collections mirrored to the user's cloud storage.
-const syncedCollections = [Collection.items, Collection.outfits, Collection.shopping];
+const syncedCollections = [Collection.items, Collection.outfits, Collection.shopping, Collection.profile];
 
 /// Device-local storage for JSON documents and photos.
 ///
