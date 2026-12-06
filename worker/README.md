@@ -51,6 +51,10 @@ The tests start `wrangler dev` with a fake OpenAI and check every endpoint, inpu
 
 ## Deploy
 
+**Automatic (GitHub Actions):** `.github/workflows/deploy.yml` tests, builds and deploys on every push that changes `app/` or `worker/`, and can be run by hand from the Actions tab. It needs the repository secret `CLOUDFLARE_API_TOKEN`; optional secrets `OPENAI_API_KEY` and `GOOGLE_CLIENT_SECRET` and variables `GOOGLE_WEB_CLIENT_ID` and `MS_CLIENT_ID` are listed at the top of the workflow. It makes `SESSION_KEY` itself on the first deploy.
+
+**By hand:**
+
 1. Build the web app (see above), with your sign-in client IDs:
 
    ```bash
