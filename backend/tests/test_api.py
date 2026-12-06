@@ -1,3 +1,5 @@
+import base64
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -142,3 +144,85 @@ def test_cors_for_web_app():
         "Access-Control-Request-Headers": "authorization,content-type,x-wearwise-provider",
     })
     assert res.headers["access-control-allow-origin"] == "https://app.wearwise.au"
+
+
+# ---------------------------------------------------------------- try-on
+
+class FakeRenderer:
+    model = "fake-image"
+
+    def __init__(self, error=None):
+        self.calls, self.error = [], error
+
+    async def render(self, images, prompt, user_id):
+        self.calls.append((images, prompt, user_id))
+        if self.error:
+            raise self.error
+        return b"\xff\xd8rendered"
+
+
+def make_tryon(renderer=None, settings=None):
+    settings = settings or Settings(google_client_ids=["web-id"], daily_tryon_limit=2, allow_anonymous=False)
+    verifier = TokenVerifier(settings, httpx.AsyncClient(transport=httpx.MockTransport(google_ok)))
+    renderer = renderer or FakeRenderer()
+    return TestClient(create_app(settings, FakeTagger(), verifier, renderer)), renderer
+
+
+def tryon_body(photo, **extra):
+    return {
+        "person_photos": [photo, photo],
+        "pieces": [
+            {"slot": "top", "description": "White linen shirt", "colour": "white"},
+            {"slot": "bottom", "description": "My chinos", "colour": "tan", "photo": photo},
+            {"slot": "shoes", "description": "Tan suede loafers"},
+        ],
+        "pose": "sitting",
+        "scene": "cafe",
+        "angle": "front",
+        "consent": True,
+        **extra,
+    }
+
+
+def test_try_on_renders_with_person_and_garment_refs(photo):
+    client, renderer = make_tryon()
+    res = client.post("/v1/try-on", json=tryon_body(photo, height_cm=178), headers=GOOGLE)
+    assert res.status_code == 200, res.text
+    assert base64.b64decode(res.json()["image"]) == b"\xff\xd8rendered"
+    images, prompt, user_id = renderer.calls[0]
+    assert len(images) == 3  # two of the person, one garment
+    assert "Images 1 to 2 show the person" in prompt
+    assert "match image 3 exactly" in prompt
+    assert "White linen shirt\n" in prompt and "My chinos (tan)" in prompt
+    assert "sitting" in prompt and "cafe" in prompt and "178 cm" in prompt
+    assert user_id == "google:123"
+
+
+def test_try_on_other_angle_uses_reference(photo):
+    client, renderer = make_tryon()
+    res = client.post("/v1/try-on", json=tryon_body(photo, angle="back", reference=photo), headers=GOOGLE)
+    assert res.status_code == 200
+    images, prompt, _ = renderer.calls[0]
+    assert len(images) == 4
+    assert "faces away from the camera" in prompt
+    assert "only the camera angle changes" in prompt
+
+
+def test_try_on_needs_consent_and_sign_in(photo):
+    client, renderer = make_tryon()
+    assert client.post("/v1/try-on", json=tryon_body(photo, consent=False), headers=GOOGLE).status_code == 400
+    assert client.post("/v1/try-on", json=tryon_body(photo)).status_code == 401
+    assert not renderer.calls
+
+
+def test_try_on_daily_limit_and_validation(photo):
+    client, _ = make_tryon()
+    assert client.post("/v1/try-on", json=tryon_body(photo, scene="moon"), headers=GOOGLE).status_code == 422
+    codes = [client.post("/v1/try-on", json=tryon_body(photo), headers=GOOGLE).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_try_on_failure_message(photo):
+    client, _ = make_tryon(FakeRenderer(error=TaggingError("The image service declined these photos.")))
+    res = client.post("/v1/try-on", json=tryon_body(photo), headers=GOOGLE)
+    assert res.status_code == 502 and "declined" in res.json()["detail"]

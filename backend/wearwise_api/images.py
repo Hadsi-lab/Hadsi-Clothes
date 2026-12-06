@@ -20,8 +20,8 @@ class BadImage(ValueError):
     pass
 
 
-def prepare(b64: str) -> bytes:
-    """Base64 photo in, JPEG bytes out (max 1024 px, no metadata)."""
+def prepare(b64: str, max_side: int = MAX_SIDE) -> bytes:
+    """Base64 photo in, JPEG bytes out (max 1024 px by default, no metadata)."""
     if "," in b64[:100] and b64.startswith("data:"):
         b64 = b64.split(",", 1)[1]
     try:
@@ -44,7 +44,7 @@ def prepare(b64: str) -> bytes:
         rgba = img.convert("RGBA")
         background.paste(rgba, mask=rgba.split()[-1])
         img = background
-    img.thumbnail((MAX_SIDE, MAX_SIDE))
+    img.thumbnail((max_side, max_side))
     out = io.BytesIO()
     img.convert("RGB").save(out, format="JPEG", quality=85, optimize=True)
     return out.getvalue()
