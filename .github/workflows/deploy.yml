@@ -5,7 +5,7 @@
 #   OPENAI_API_KEY        optional; copied to the Worker when set (or set it in the Cloudflare dashboard)
 #   GOOGLE_CLIENT_SECRET  optional; copied to the Worker when set
 # Repository variables (same page → Variables), optional until sign-in is set up:
-#   GOOGLE_WEB_CLIENT_ID, MS_CLIENT_ID
+#   GOOGLE_WEB_CLIENT_ID (defaults to the Wearwise web client), MS_CLIENT_ID
 
 name: Deploy
 
@@ -54,7 +54,7 @@ jobs:
         working-directory: app
         run: |
           flutter build web --release --no-web-resources-cdn \
-            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }} \
+            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID || '145722372720-m66m5m5qlm7o4tmah3e3ucv27emjdljc.apps.googleusercontent.com' }} \
             --dart-define=MS_CLIENT_ID=${{ vars.MS_CLIENT_ID }}
 
       - uses: actions/setup-node@v4

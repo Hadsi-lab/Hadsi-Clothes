@@ -28,8 +28,8 @@
     "DAILY_TAG_LIMIT": "150",
     "DAILY_TRYON_LIMIT": "10",
     // Your Google OAuth client IDs (web, Android, iOS), comma-separated.
-    "GOOGLE_CLIENT_IDS": "",
-    "GOOGLE_WEB_CLIENT_ID": ""
+    "GOOGLE_CLIENT_IDS": "145722372720-m66m5m5qlm7o4tmah3e3ucv27emjdljc.apps.googleusercontent.com",
+    "GOOGLE_WEB_CLIENT_ID": "145722372720-m66m5m5qlm7o4tmah3e3ucv27emjdljc.apps.googleusercontent.com"
   }
   // Secrets (wrangler secret put NAME): OPENAI_API_KEY, ANTHROPIC_API_KEY (optional),
   // GOOGLE_CLIENT_SECRET, SESSION_KEY (32+ random characters).
