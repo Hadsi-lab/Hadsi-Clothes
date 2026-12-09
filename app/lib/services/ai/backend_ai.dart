@@ -66,6 +66,8 @@ class BackendAi implements AiProvider {
       'scene': r.scene.name,
       'angle': r.angle.wire,
       'height_cm': r.heightCm,
+      'weight_kg': r.weightKg,
+      'body_shape': r.bodyShape,
       'consent': true,
     });
     // Photos go as files, not base64: smaller, and the server passes them straight on.

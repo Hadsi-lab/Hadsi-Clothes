@@ -11,33 +11,46 @@ import 'features/shop/shop_screen.dart';
 import 'features/today/today_screen.dart';
 import 'features/try_on/try_on_screen.dart';
 import 'features/wardrobe/item_detail_screen.dart';
+import 'features/welcome/welcome_screen.dart';
 import 'features/wardrobe/item_edit_screen.dart';
 import 'features/wardrobe/wardrobe_screen.dart';
 import 'models/catalog.dart';
 import 'models/outfit.dart';
+import 'data/repositories.dart';
 import 'services/auth/auth_service.dart';
+import 'services/onboarding.dart';
 import 'services/sync/sync_service.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authChanges = ValueNotifier(ref.read(authProvider));
   ref.listen(authProvider, (_, next) => authChanges.value = next);
   ref.onDispose(authChanges.dispose);
+  final welcomed = ValueNotifier(ref.read(onboardingProvider).welcomed);
+  ref.listen(onboardingProvider, (_, next) => welcomed.value = next.welcomed);
+  ref.onDispose(welcomed.dispose);
 
   return GoRouter(
     initialLocation: '/today',
-    refreshListenable: authChanges,
+    refreshListenable: Listenable.merge([authChanges, welcomed]),
     redirect: (context, state) {
       final signedIn = authChanges.value.signedIn;
-      final atSignIn = state.matchedLocation == '/signin';
-      if (!signedIn) return atSignIn ? null : '/signin';
-      if (atSignIn) return '/today';
+      final at = state.matchedLocation;
+      if (!signedIn) return at == '/signin' ? null : '/signin';
+      // New here: offer to set up the profile first (unless it already is, e.g. synced from another device).
+      final needsWelcome = !welcomed.value && !ref.read(profileProvider).readyForTryOn;
+      if (needsWelcome && at != '/welcome') return '/welcome';
+      if (at == '/signin' || (at == '/welcome' && !needsWelcome)) return '/today';
       return null;
     },
     routes: [
       GoRoute(path: '/signin', builder: (_, _) => const SignInScreen()),
+      GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
-      GoRoute(path: '/try-on', builder: (_, s) => TryOnScreen(outfit: s.extra! as Outfit)),
+      GoRoute(
+        path: '/try-on',
+        builder: (_, s) => TryOnScreen(outfit: s.extra! as Outfit, makeNow: s.uri.queryParameters['make'] == '1'),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [

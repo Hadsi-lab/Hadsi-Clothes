@@ -7,6 +7,7 @@ import '../../models/shopping_item.dart';
 import '../../services/auth/auth_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/sync_widgets.dart';
+import '../welcome/welcome_screen.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -64,6 +65,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             const SyncBanner(),
+            ProfileReminder(ready: ref.watch(profileProvider).readyForTryOn),
             Text('$greeting${auth.displayName == null || auth.displayName == 'Guest' ? '' : ', ${auth.displayName}'}',
                 style: t.headlineSmall),
             const SizedBox(height: 16),

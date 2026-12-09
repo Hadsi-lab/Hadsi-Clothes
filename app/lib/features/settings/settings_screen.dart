@@ -156,7 +156,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           ListTile(
             leading: const Icon(Icons.accessibility_new),
-            title: const Text('Your style and photos'),
+            title: const Text('Your profile'),
             subtitle: const Text('Clothes to suggest, and photos to show outfits on you'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/profile'),

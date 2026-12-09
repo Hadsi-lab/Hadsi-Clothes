@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wearwise/models/body_profile.dart';
 import 'package:wearwise/models/catalog.dart';
 import 'package:wearwise/models/outfit.dart';
 import 'package:wearwise/models/outfit_context.dart';
 import 'package:wearwise/models/wardrobe_item.dart';
 import 'package:wearwise/services/ideas/idea_catalogue.dart';
 import 'package:wearwise/services/recommender.dart';
+import 'package:wearwise/services/shape_advice.dart';
 
 WardrobeItem item(
   String id,
@@ -158,6 +160,25 @@ void main() {
       }
     });
 
+    test('mix: every outfit has something you own and something new', () {
+      const ctx = OutfitContext(event: EventType.lunch, temperatureC: 22);
+      final out = rec.suggest(wardrobe, ctx, ideas: all, mode: OutfitMode.mix, now: now);
+      expect(out, isNotEmpty);
+      for (final o in out) {
+        expect(o.items, isNotEmpty, reason: 'owned pieces');
+        expect(o.missing.where((m) => kIdeaPieces.any((p) => p.name == m.description)), isNotEmpty, reason: 'new pieces');
+      }
+    });
+
+    test('all new: complete outfits to shop, wardrobe ignored', () {
+      final out = rec.suggest(wardrobe, const OutfitContext(event: EventType.dinner), ideas: all, mode: OutfitMode.allNew, now: now);
+      expect(out.every((o) => o.items.isEmpty && o.missing.length >= 2), isTrue);
+      final cores = out.map((o) => o.missing
+          .firstWhere((m) => m.slot == OutfitSlot.onePiece || m.slot == OutfitSlot.top)
+          .description);
+      expect(cores.toSet(), hasLength(out.length), reason: 'each outfit is built around a different piece');
+    });
+
     test('fresh ideas ignore the wardrobe', () {
       final out = rec.suggest(wardrobe, const OutfitContext(event: EventType.dinner), ideas: all, ideasOnly: true, now: now);
       expect(out.every((o) => o.items.isEmpty && o.missing.isNotEmpty), isTrue);
@@ -195,5 +216,37 @@ void main() {
   test('Australian seasons', () {
     expect(seasonOf(DateTime(2026, 1, 10)), Season.summer);
     expect(seasonOf(DateTime(2026, 7, 10)), Season.winter);
+  });
+
+  group('body shape', () {
+    WardrobeItem top(String colour) => item('top-$colour', ItemCategory.top, colours: [colour]);
+    WardrobeItem bottom(String colour) => item('bottom-$colour', ItemCategory.bottom, colours: [colour]);
+
+    test('pear: lighter top over darker bottoms is favoured, with a tip', () {
+      final good = shapeAdvice(BodyShape.pear, {OutfitSlot.top: top('white'), OutfitSlot.bottom: bottom('navy')});
+      final poor = shapeAdvice(BodyShape.pear, {OutfitSlot.top: top('navy'), OutfitSlot.bottom: bottom('white')});
+      expect(good.bonus, greaterThan(0));
+      expect(good.tip, contains('pear'));
+      expect(poor.bonus, lessThan(0));
+      expect(poor.tip, isNull);
+    });
+
+    test('inverted triangle is the opposite of pear', () {
+      final good = shapeAdvice(BodyShape.invertedTriangle, {OutfitSlot.top: top('navy'), OutfitSlot.bottom: bottom('cream')});
+      expect(good.bonus, greaterThan(0));
+      expect(shapeAdvice(null, {OutfitSlot.top: top('navy')}).bonus, 0);
+    });
+
+    test('suggestions lean towards the shape and explain why', () {
+      final clothes = [top('white'), top('navy'), bottom('navy'), bottom('cream'), item('shoes', ItemCategory.shoes)];
+      const ctx = OutfitContext(event: EventType.lunch, setting: Setting.indoor, temperatureC: 22);
+      final pear = rec.suggest(clothes, ctx, shape: BodyShape.pear, now: now).first;
+      expect(pear.items[OutfitSlot.top], 'top-white');
+      expect(pear.items[OutfitSlot.bottom], 'bottom-navy');
+      expect(pear.reason, contains('pear'));
+      final inverted = rec.suggest(clothes, ctx, shape: BodyShape.invertedTriangle, now: now).first;
+      expect(inverted.items[OutfitSlot.top], 'top-navy');
+      expect(inverted.items[OutfitSlot.bottom], 'bottom-cream');
+    });
   });
 }

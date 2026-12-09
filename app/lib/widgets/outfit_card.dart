@@ -8,6 +8,7 @@ import '../models/outfit.dart';
 import '../models/shopping_item.dart';
 import '../models/wardrobe_item.dart';
 import '../services/providers.dart';
+import '../services/try_on.dart';
 import 'common.dart';
 
 /// Shows an outfit with rating, save, swap, recolour and shopping-list actions.
@@ -48,11 +49,6 @@ class OutfitCard extends ConsumerWidget {
               children: [
                 Expanded(child: Text(outfit.title, style: t.titleMedium)),
                 IconButton(
-                  tooltip: 'Show on me',
-                  icon: const Icon(Icons.accessibility_new),
-                  onPressed: () => context.push('/try-on', extra: outfit),
-                ),
-                IconButton(
                   tooltip: outfit.saved ? 'Saved' : 'Save outfit',
                   icon: Icon(outfit.saved ? Icons.bookmark : Icons.bookmark_border),
                   onPressed: () => onChanged(outfit.copyWith(saved: !outfit.saved)),
@@ -68,29 +64,38 @@ class OutfitCard extends ConsumerWidget {
                 ),
               ],
             ),
-            if (slots.isEmpty && outfit.missing.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('No pieces from your wardrobe yet.', style: t.bodyMedium),
-              )
-            else
-              SizedBox(
-                height: 150,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: slots.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final slot = slots[i];
-                    final item = byId[outfit.items[slot]]!;
-                    return _SlotTile(slot: slot, item: item, onTap: () => _editSlot(context, ref, slot, item));
-                  },
-                ),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _LookPanel(outfit: outfit),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (slots.isEmpty && outfit.missing.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text('No pieces from your wardrobe yet.', style: t.bodyMedium),
+                    )
+                  else
+                    SizedBox(
+                      height: 160,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: slots.length + outfit.missing.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) {
+                          if (i >= slots.length) return _IdeaTile(piece: outfit.missing[i - slots.length]);
+                          final slot = slots[i];
+                          final item = byId[outfit.items[slot]]!;
+                          return _SlotTile(slot: slot, item: item, onTap: () => _editSlot(context, ref, slot, item));
+                        },
+                      ),
+                    ),
+                  if (outfit.reason.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(outfit.reason, style: t.bodyMedium),
+                  ],
+                ]),
               ),
-            if (outfit.reason.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(outfit.reason, style: t.bodyMedium),
-            ],
+            ]),
             if (outfit.missing.isNotEmpty) ...[
               const SizedBox(height: 12),
               Row(children: [
@@ -268,6 +273,65 @@ class OutfitCard extends ConsumerWidget {
   static String _capitalise(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
+/// The outfit on the user: the picture if one was made, otherwise a big
+/// "See it on you" button that opens Show on me and starts the picture.
+class _LookPanel extends ConsumerWidget {
+  const _LookPanel({required this.outfit});
+  final Outfit outfit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(profileProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final ready = profile.readyForTryOn && ref.watch(aiProvider).canTryOn;
+    final picture = ref.watch(tryOnServiceProvider).latestFront(outfit, profile);
+    const w = 124.0, h = 186.0;
+
+    final Widget child;
+    if (picture != null) {
+      child = Stack(fit: StackFit.expand, children: [
+        Image.memory(picture, fit: BoxFit.cover, gaplessPlayback: true),
+        Positioned(
+          left: 6,
+          bottom: 6,
+          child: Chip(
+            visualDensity: VisualDensity.compact,
+            avatar: const Icon(Icons.threesixty, size: 16),
+            label: const Text('On you'),
+          ),
+        ),
+      ]);
+    } else {
+      child = Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.accessibility_new, size: 44, color: scheme.onPrimaryContainer),
+          const SizedBox(height: 8),
+          Text('See it on you',
+              textAlign: TextAlign.center, style: t.titleSmall?.copyWith(color: scheme.onPrimaryContainer)),
+          const SizedBox(height: 4),
+          Text(ready ? 'Tap to make the picture' : 'Set up your profile first',
+              textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: scheme.onPrimaryContainer)),
+        ]),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: picture != null ? 'Show on me: open the picture of you in this outfit' : 'Show on me: see it on you',
+      child: Material(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push(picture == null && ready ? '/try-on?make=1' : '/try-on', extra: outfit),
+          child: SizedBox(width: w, height: h, child: ExcludeSemantics(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
 class _SlotTile extends StatelessWidget {
   const _SlotTile({required this.slot, required this.item, required this.onTap});
   final OutfitSlot slot;
@@ -292,6 +356,43 @@ class _SlotTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A piece to buy, shown next to owned pieces: its colour and name.
+class _IdeaTile extends StatelessWidget {
+  const _IdeaTile({required this.piece});
+  final MissingPiece piece;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final colour = piece.colour == null ? null : colourByName(piece.colour!)?.color;
+    return SizedBox(
+      width: 100,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            color: colour ?? scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          alignment: Alignment.bottomRight,
+          padding: const EdgeInsets.all(6),
+          child: CircleAvatar(
+            radius: 14,
+            backgroundColor: scheme.surface,
+            child: Icon(Icons.shopping_bag_outlined, size: 16, color: scheme.primary),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(piece.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+        Text('To buy · ${piece.slot.label}', style: t.labelSmall?.copyWith(color: scheme.primary)),
+      ]),
     );
   }
 }

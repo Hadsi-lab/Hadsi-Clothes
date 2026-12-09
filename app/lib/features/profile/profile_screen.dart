@@ -21,27 +21,14 @@ class ProfileScreen extends ConsumerWidget {
     final notifier = ref.read(profileProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Your style and photos')),
+      appBar: AppBar(title: const Text('Your profile')),
       body: PageBody(
         maxWidth: 720,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Suggest clothes from', style: t.titleSmall),
-          const SizedBox(height: 8),
-          SegmentedButton<StyleAudience>(
-            segments: [for (final a in StyleAudience.values) ButtonSegment(value: a, label: Text(a.label))],
-            selected: {profile.style},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => notifier.save(profile.copyWith(style: s.first)),
-          ),
-          const SizedBox(height: 4),
-          Text('Used for outfit ideas and shopping suggestions.', style: t.bodySmall),
-          const SizedBox(height: 16),
-          _HeightField(profile: profile),
-          const Divider(height: 40),
-          Text('Show outfits on you', style: t.titleMedium),
+          Text('See outfits on you', style: t.titleLarge),
           const SizedBox(height: 4),
           Text(
-            'Add photos of yourself and Wearwise can show any outfit on you: standing, sitting or walking, '
+            'Add photos of yourself and Wearwise shows any outfit on you: standing, sitting or walking, '
             'in a studio or out and about, from the front, side and back.',
             style: t.bodyMedium,
           ),
@@ -74,7 +61,58 @@ class ProfileScreen extends ConsumerWidget {
                 subtitle: const Text('More photos from different angles give more lifelike results.'),
               ),
             ),
+          ],
+          if (!ref.watch(aiProvider).canTryOn) ...[
             const SizedBox(height: 8),
+            Text('Pictures need the Wearwise server, which isn\'t connected in this version. '
+                'You can add your photos now and use them later.', style: t.bodySmall),
+          ],
+          const Divider(height: 40),
+          Text('About you', style: t.titleLarge),
+          const SizedBox(height: 4),
+          Text('All optional. Used to get your proportions right in pictures and to suggest cuts and colours '
+              'that suit you. Saved with your wardrobe in your own Drive or OneDrive.', style: t.bodySmall),
+          const SizedBox(height: 16),
+          Text('Suggest clothes from', style: t.titleSmall),
+          const SizedBox(height: 8),
+          SegmentedButton<StyleAudience>(
+            segments: [for (final a in StyleAudience.values) ButtonSegment(value: a, label: Text(a.label))],
+            selected: {profile.style},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => notifier.save(profile.copyWith(style: s.first)),
+          ),
+          const SizedBox(height: 16),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: _NumberField(
+                label: 'Height (cm)',
+                value: profile.heightCm,
+                min: 90,
+                max: 230,
+                onChanged: (n) => notifier.save(n == null ? profile.copyWith(clearHeight: true) : profile.copyWith(heightCm: n)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _NumberField(
+                label: 'Weight (kg)',
+                value: profile.weightKg,
+                min: 30,
+                max: 250,
+                onChanged: (n) => notifier.save(n == null ? profile.copyWith(clearWeight: true) : profile.copyWith(weightKg: n)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 20),
+          Text('Body shape', style: t.titleSmall),
+          Text('Pick the closest. Tap again to clear.', style: t.bodySmall),
+          const SizedBox(height: 8),
+          _ShapePicker(
+            selected: profile.shape,
+            onChanged: (s) => notifier.save(s == null ? profile.copyWith(clearShape: true) : profile.copyWith(shape: s)),
+          ),
+          if (profile.consented) ...[
+            const Divider(height: 40),
             TextButton.icon(
               icon: const Icon(Icons.no_photography_outlined),
               label: const Text('Stop using my photos and delete them'),
@@ -98,11 +136,6 @@ class ProfileScreen extends ConsumerWidget {
                 }
               },
             ),
-          ],
-          if (!ref.watch(aiProvider).canTryOn) ...[
-            const SizedBox(height: 8),
-            Text('Pictures need the Wearwise server, which isn\'t connected in this version. '
-                'You can add your photos now and use them later.', style: t.bodySmall),
           ],
         ]),
       ),
@@ -259,16 +292,22 @@ class _AddButton extends StatelessWidget {
       );
 }
 
-class _HeightField extends ConsumerStatefulWidget {
-  const _HeightField({required this.profile});
-  final BodyProfile profile;
+/// A whole-number field that saves valid values as you type and clears the value when emptied.
+class _NumberField extends StatefulWidget {
+  const _NumberField({required this.label, required this.value, required this.min, required this.max, required this.onChanged});
+  final String label;
+  final int? value;
+  final int min;
+  final int max;
+  final ValueChanged<int?> onChanged;
 
   @override
-  ConsumerState<_HeightField> createState() => _HeightFieldState();
+  State<_NumberField> createState() => _NumberFieldState();
 }
 
-class _HeightFieldState extends ConsumerState<_HeightField> {
-  late final _c = TextEditingController(text: widget.profile.heightCm?.toString() ?? '');
+class _NumberFieldState extends State<_NumberField> {
+  late final _c = TextEditingController(text: widget.value?.toString() ?? '');
+  String? _error;
 
   @override
   void dispose() {
@@ -280,16 +319,93 @@ class _HeightFieldState extends ConsumerState<_HeightField> {
   Widget build(BuildContext context) => TextField(
         controller: _c,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Height (cm, optional)',
-          helperText: 'Helps pictures of you look the right proportions',
-          border: OutlineInputBorder(),
-        ),
+        decoration: InputDecoration(labelText: widget.label, errorText: _error, border: const OutlineInputBorder()),
         onChanged: (v) {
-          final n = int.tryParse(v.trim());
-          final p = ref.read(profileProvider);
-          ref.read(profileProvider.notifier).save(
-              n != null && n >= 90 && n <= 230 ? p.copyWith(heightCm: n) : p.copyWith(clearHeight: true));
+          final text = v.trim();
+          final n = int.tryParse(text);
+          final ok = n != null && n >= widget.min && n <= widget.max;
+          setState(() => _error = text.isEmpty || ok ? null : '${widget.min}–${widget.max}');
+          if (text.isEmpty) widget.onChanged(null);
+          if (ok) widget.onChanged(n);
         },
       );
+}
+
+class _ShapePicker extends StatelessWidget {
+  const _ShapePicker({required this.selected, required this.onChanged});
+  final BodyShape? selected;
+  final ValueChanged<BodyShape?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final s in BodyShape.values)
+        Semantics(
+          button: true,
+          selected: s == selected,
+          label: '${s.label}: ${s.description}',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => onChanged(s == selected ? null : s),
+            child: Container(
+              width: 128,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: s == selected ? scheme.primaryContainer : null,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: s == selected ? scheme.primary : scheme.outlineVariant, width: s == selected ? 2 : 1),
+              ),
+              child: ExcludeSemantics(
+                child: Column(children: [
+                  SizedBox(
+                    height: 72,
+                    width: 48,
+                    child: CustomPaint(painter: _ShapePainter(s, s == selected ? scheme.primary : scheme.onSurfaceVariant)),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(s.label, style: t.labelLarge, textAlign: TextAlign.center),
+                  Text(s.description, style: t.bodySmall, textAlign: TextAlign.center, maxLines: 3),
+                ]),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// A simple outline: head, then shoulders, waist and hips at the shape's widths.
+class _ShapePainter extends CustomPainter {
+  _ShapePainter(this.shape, this.colour);
+  final BodyShape shape;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, cx = w / 2;
+    final (sh, wa, hi) = shape.widths;
+    final paint = Paint()..color = colour;
+    canvas.drawCircle(Offset(cx, h * 0.09), h * 0.08, paint);
+    final y0 = h * 0.22, yw = h * 0.5, yh = h * 0.7, y1 = h;
+    final path = Path()
+      ..moveTo(cx - sh * w / 2, y0)
+      ..lineTo(cx + sh * w / 2, y0)
+      ..quadraticBezierTo(cx + (sh + wa) * w / 4, (y0 + yw) / 2, cx + wa * w / 2, yw)
+      ..quadraticBezierTo(cx + (wa + hi) * w / 4, (yw + yh) / 2, cx + hi * w / 2, yh)
+      ..lineTo(cx + hi * w / 2 * 0.8, y1)
+      ..lineTo(cx + 2, y1)
+      ..lineTo(cx, yh + (y1 - yh) * 0.2)
+      ..lineTo(cx - 2, y1)
+      ..lineTo(cx - hi * w / 2 * 0.8, y1)
+      ..lineTo(cx - hi * w / 2, yh)
+      ..quadraticBezierTo(cx - (wa + hi) * w / 4, (yw + yh) / 2, cx - wa * w / 2, yw)
+      ..quadraticBezierTo(cx - (sh + wa) * w / 4, (y0 + yw) / 2, cx - sh * w / 2, y0)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ShapePainter old) => old.shape != shape || old.colour != colour;
 }

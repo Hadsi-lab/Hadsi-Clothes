@@ -20,6 +20,23 @@ class ProfilePhoto {
       ProfilePhoto(id: j['id'] as String, kind: ProfilePhotoKind.values.byName((j['kind'] as String?) ?? 'body'));
 }
 
+/// Body shapes the user can choose from. Used to describe them to the image
+/// service and to favour cuts and colour placements that flatter.
+enum BodyShape {
+  hourglass('Hourglass', 'Shoulders and hips about even, defined waist', (0.78, 0.5, 0.8)),
+  pear('Pear', 'Hips wider than shoulders', (0.6, 0.5, 0.86)),
+  invertedTriangle('Inverted triangle', 'Shoulders wider than hips', (0.92, 0.58, 0.6)),
+  rectangle('Rectangle', 'Shoulders, waist and hips about even', (0.72, 0.66, 0.72)),
+  apple('Apple', 'Fuller around the middle, slimmer legs', (0.74, 0.88, 0.72));
+
+  const BodyShape(this.label, this.description, this.widths);
+  final String label;
+  final String description;
+
+  /// Relative widths of shoulders, waist and hips, for drawing the outline.
+  final (double, double, double) widths;
+}
+
 /// The user's own profile: the clothes to suggest and the photos used to show
 /// outfits on them. Stored with the wardrobe in their Drive / OneDrive.
 class BodyProfile {
@@ -27,6 +44,8 @@ class BodyProfile {
     this.style = StyleAudience.any,
     this.photos = const [],
     this.heightCm,
+    this.weightKg,
+    this.shape,
     this.tryOnConsentAt,
     DateTime? updatedAt,
   }) : updatedAt = updatedAt ?? DateTime.now().toUtc();
@@ -37,6 +56,8 @@ class BodyProfile {
   final StyleAudience style;
   final List<ProfilePhoto> photos;
   final int? heightCm;
+  final int? weightKg;
+  final BodyShape? shape;
 
   /// When the user agreed that their photos may be sent for try-on images.
   final DateTime? tryOnConsentAt;
@@ -53,12 +74,18 @@ class BodyProfile {
     List<ProfilePhoto>? photos,
     int? heightCm,
     bool clearHeight = false,
+    int? weightKg,
+    bool clearWeight = false,
+    BodyShape? shape,
+    bool clearShape = false,
     DateTime? tryOnConsentAt,
     bool withdrawConsent = false,
   }) => BodyProfile(
     style: style ?? this.style,
     photos: photos ?? this.photos,
     heightCm: clearHeight ? null : (heightCm ?? this.heightCm),
+    weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
+    shape: clearShape ? null : (shape ?? this.shape),
     tryOnConsentAt: withdrawConsent ? null : (tryOnConsentAt ?? this.tryOnConsentAt),
     updatedAt: DateTime.now().toUtc(),
   );
@@ -68,6 +95,8 @@ class BodyProfile {
     'style': style.name,
     'photos': photos.map((p) => p.toJson()).toList(),
     'heightCm': heightCm,
+    'weightKg': weightKg,
+    'shape': shape?.name,
     'tryOnConsentAt': tryOnConsentAt?.toUtc().toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -78,6 +107,8 @@ class BodyProfile {
       for (final p in (j['photos'] as List? ?? const [])) ProfilePhoto.fromJson(Map<String, dynamic>.from(p as Map)),
     ],
     heightCm: (j['heightCm'] as num?)?.toInt(),
+    weightKg: (j['weightKg'] as num?)?.toInt(),
+    shape: BodyShape.values.asNameMap()[j['shape']],
     tryOnConsentAt: DateTime.tryParse(j['tryOnConsentAt'] as String? ?? ''),
     updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? ''),
   );

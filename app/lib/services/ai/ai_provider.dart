@@ -144,6 +144,8 @@ class TryOnRequest {
     this.angle = TryOnAngle.front,
     this.reference,
     this.heightCm,
+    this.weightKg,
+    this.bodyShape,
   });
 
   /// The user's face and full-body photos (up to 4).
@@ -156,6 +158,10 @@ class TryOnRequest {
   /// An earlier picture of the same outfit and scene, so other angles match it.
   final Uint8List? reference;
   final int? heightCm;
+  final int? weightKg;
+
+  /// How the user describes their shape, e.g. "pear (hips wider than shoulders)".
+  final String? bodyShape;
 }
 
 /// The AI features Wearwise needs. Any model provider can implement this

@@ -47,6 +47,8 @@ Future<MemoryLocalStore> seededStore({bool ready = true}) async {
     final p = BodyProfile(
       style: StyleAudience.menswear,
       heightCm: 180,
+      weightKg: 82,
+      shape: BodyShape.invertedTriangle,
       tryOnConsentAt: DateTime.utc(2026, 12, 1),
       photos: const [
         ProfilePhoto(id: 'face', kind: ProfilePhotoKind.face),
@@ -89,6 +91,9 @@ void main() {
     expect(back.style, StyleAudience.womenswear);
     expect(back.heightCm, 165);
     expect(back.readyForTryOn, isFalse, reason: 'needs a body photo too');
+    final sized = BodyProfile.fromJson(p.copyWith(weightKg: 70, shape: BodyShape.hourglass).toJson());
+    expect((sized.weightKg, sized.shape), (70, BodyShape.hourglass));
+    expect(sized.copyWith(clearWeight: true, clearShape: true).weightKg, isNull);
     final full = back.copyWith(photos: [...back.photos, const ProfilePhoto(id: 'b', kind: ProfilePhotoKind.body)]);
     expect(full.readyForTryOn, isTrue);
     expect(full.copyWith(withdrawConsent: true).readyForTryOn, isFalse);
@@ -145,6 +150,8 @@ void main() {
       angle: TryOnAngle.threeQuarter,
       reference: pixel,
       heightCm: 170,
+      weightKg: 65,
+      bodyShape: 'pear (hips wider than shoulders)',
     ));
     expect(img, [1, 2]);
     expect(sent.url.path, '/v1/try-on');
@@ -157,6 +164,8 @@ void main() {
     expect(meta['angle'], 'three_quarter');
     expect(meta['consent'], isTrue);
     expect(meta['height_cm'], 170);
+    expect(meta['weight_kg'], 65);
+    expect(meta['body_shape'], startsWith('pear'));
     expect((meta['pieces'] as List).single, {'slot': 'Top', 'description': 'Navy shirt', 'colour': 'navy', 'hasPhoto': true});
     for (final field in ['person', 'piece_0', 'reference']) {
       expect(form, contains('name="$field"; filename="$field.jpg"'));
@@ -165,7 +174,7 @@ void main() {
   });
 
   group('Show on me screen', () {
-    Future<FakeTryOn> open(WidgetTester tester, {bool ready = true}) async {
+    Future<FakeTryOn> open(WidgetTester tester, {bool ready = true, bool makeNow = false}) async {
       tester.view.physicalSize = const Size(1200, 1800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -175,7 +184,7 @@ void main() {
         overrides: [localStoreProvider.overrideWithValue(store), aiProvider.overrideWithValue(ai)],
         child: MaterialApp.router(
           routerConfig: GoRouter(routes: [
-            GoRoute(path: '/', builder: (_, _) => TryOnScreen(outfit: outfit)),
+            GoRoute(path: '/', builder: (_, _) => TryOnScreen(outfit: outfit, makeNow: makeNow)),
             GoRoute(path: '/profile', builder: (_, _) => const Text('Profile')),
           ]),
         ),
@@ -198,6 +207,8 @@ void main() {
       expect(first.angle, TryOnAngle.front);
       expect(first.reference, isNull);
       expect(first.heightCm, 180);
+      expect(first.weightKg, 82);
+      expect(first.bodyShape, startsWith('inverted triangle'));
       expect(first.pieces.map((p) => p.description), contains('Tan suede loafers'));
 
       await tester.tap(find.text('Back'));
@@ -210,6 +221,35 @@ void main() {
       await tester.tap(find.text('Front'));
       await tester.pumpAndSettle();
       expect(ai.requests, hasLength(2));
+    });
+
+    testWidgets('opened from "See it on you", the front picture starts straight away', (tester) async {
+      final ai = await open(tester, makeNow: true);
+      expect(ai.requests.single.angle, TryOnAngle.front);
+    });
+
+    testWidgets('swipe a piece to one you own or one to buy, then save the outfit', (tester) async {
+      final ai = await open(tester);
+      // Shoes are a piece to buy, so that tab is open; the top is owned.
+      expect(find.text('Yours (1)'), findsWidgets);
+      final brogues = find.text('Brown leather brogues');
+      await tester.scrollUntilVisible(brogues, 200,
+          scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+      await tester.tap(brogues);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Make picture').first);
+      await tester.tap(find.text('Make picture').first);
+      await tester.pumpAndSettle();
+      final wearing = ai.requests.single.pieces.map((p) => p.description).toList();
+      expect(wearing, containsAll(['Navy linen shirt', 'Brown leather brogues']));
+      expect(wearing, isNot(contains('Tan suede loafers')));
+
+      await tester.tap(find.text('Save outfit'));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(tester.element(find.byType(TryOnScreen)));
+      final saved = container.read(outfitsProvider).single;
+      expect(saved.missing.single.description, 'Brown leather brogues');
+      expect(saved.items[OutfitSlot.top], 'shirt');
     });
 
     testWidgets('asks for photos when the profile is not ready', (tester) async {

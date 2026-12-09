@@ -5,16 +5,22 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories.dart';
+import '../../models/catalog.dart';
 import '../../models/outfit.dart';
+import '../../models/wardrobe_item.dart';
 import '../../services/ai/ai_provider.dart';
+import '../../services/ideas/idea_catalogue.dart';
 import '../../services/providers.dart';
 import '../../services/try_on.dart';
 import '../../widgets/common.dart';
 
 /// "Show on me": the outfit on the user, in a chosen pose and scene, from four angles.
 class TryOnScreen extends ConsumerStatefulWidget {
-  const TryOnScreen({super.key, required this.outfit});
+  const TryOnScreen({super.key, required this.outfit, this.makeNow = false});
   final Outfit outfit;
+
+  /// Start making the front picture straight away (opened from "See it on you").
+  final bool makeNow;
 
   @override
   ConsumerState<TryOnScreen> createState() => _TryOnScreenState();
@@ -22,6 +28,8 @@ class TryOnScreen extends ConsumerStatefulWidget {
 
 class _TryOnScreenState extends ConsumerState<TryOnScreen> {
   final _pages = PageController();
+  late Outfit _outfit = widget.outfit;
+  bool _changed = false;
   TryOnPose _pose = TryOnPose.standing;
   TryOnScene _scene = TryOnScene.studio;
   TryOnAngle _angle = TryOnAngle.front;
@@ -32,7 +40,7 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
 
   TryOnService get _svc => ref.read(tryOnServiceProvider);
 
-  String _key(TryOnAngle a) => _svc.key(widget.outfit, ref.read(profileProvider), _pose, _scene, a);
+  String _key(TryOnAngle a) => _svc.key(_outfit, ref.read(profileProvider), _pose, _scene, a);
 
   Uint8List? _picture(TryOnAngle a) {
     final k = _key(a);
@@ -42,9 +50,47 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
   bool _has(TryOnAngle a) => _picture(a)!.isNotEmpty;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.makeNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(profileProvider).readyForTryOn && ref.read(aiProvider).canTryOn && !_has(TryOnAngle.front)) {
+          _make(TryOnAngle.front);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  /// Puts [item] (owned) or [idea] (to buy) in [slot].
+  void _choose(OutfitSlot slot, {WardrobeItem? item, IdeaPiece? idea}) {
+    final others = _outfit.missing.where((m) => m.slot != slot).toList();
+    setState(() {
+      _changed = true;
+      _outfit = item != null
+          ? _outfit.copyWith(items: {..._outfit.items, slot: item.id}, missing: others, source: OutfitSource.manual)
+          : _outfit.copyWith(
+              items: Map.of(_outfit.items)..remove(slot),
+              missing: [...others, MissingPiece(slot: slot, description: idea!.name, colour: idea.colour)],
+              source: OutfitSource.manual,
+            );
+    });
+  }
+
+  Future<void> _save() async {
+    final o = _outfit.copyWith(saved: true);
+    await ref.read(outfitsProvider.notifier).save(o);
+    ref.read(outfitRequestProvider.notifier).replaceResult(o);
+    setState(() {
+      _outfit = o;
+      _changed = false;
+    });
+    if (mounted) showSnack(context, 'Outfit saved');
   }
 
   /// Makes the picture for [a]. Other angles are matched to the front picture,
@@ -64,12 +110,14 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
       final profile = ref.read(profileProvider);
       final jpeg = await ref.read(aiProvider).tryOn(TryOnRequest(
             personPhotos: _svc.personPhotos(profile),
-            pieces: _svc.pieces(widget.outfit, ref.read(wardrobeProvider)),
+            pieces: _svc.pieces(_outfit, ref.read(wardrobeProvider)),
             pose: _pose,
             scene: _scene,
             angle: a,
             reference: a == TryOnAngle.front ? null : _picture(TryOnAngle.front),
             heightCm: profile.heightCm,
+            weightKg: profile.weightKg,
+            bodyShape: profile.shape == null ? null : '${profile.shape!.label.toLowerCase()} (${profile.shape!.description.toLowerCase()})',
           ));
       await _svc.keep(k, jpeg);
       _shown[k] = jpeg;
@@ -106,7 +154,7 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
     final profile = ref.watch(profileProvider);
     final ai = ref.watch(aiProvider);
     final t = Theme.of(context).textTheme;
-    final pieces = _svc.pieces(widget.outfit, ref.watch(wardrobeProvider));
+    final wardrobe = ref.watch(wardrobeProvider);
 
     final picture = LayoutBuilder(builder: (context, box) {
       final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(320.0, 760.0);
@@ -188,24 +236,33 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
           ChoiceChip(label: Text(s.label), selected: _scene == s, onSelected: (_) => setState(() => _scene = s)),
       ]),
       const SizedBox(height: 16),
-      Text('Wearing', style: t.titleSmall),
-      const SizedBox(height: 6),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final p in pieces)
-          Chip(
-            avatar: p.colour == null ? null : ColourDot(p.colour!),
-            label: Text(p.description),
-          ),
-      ]),
+      Text('Pieces', style: t.titleSmall),
+      Text('Swipe to change any piece. Pick from your wardrobe or from new pieces to buy.', style: t.bodySmall),
       const SizedBox(height: 8),
+      for (final slot in _slots())
+        _PieceSwiper(
+          key: ValueKey(slot),
+          slot: slot,
+          outfit: _outfit,
+          wardrobe: wardrobe,
+          audience: profile.style,
+          onChoose: (item, idea) => _choose(slot, item: item, idea: idea),
+        ),
+      const SizedBox(height: 4),
       Text(
-        'Pieces you own are matched to your photos of them. Pieces you don\'t own are drawn from their description.',
+        'Pieces you own are matched to your photos of them. Pieces to buy are drawn from their description.',
         style: t.bodySmall,
       ),
     ]);
 
     return Scaffold(
-      appBar: AppBar(title: Text('Show on me · ${widget.outfit.title}')),
+      appBar: AppBar(
+        title: Text('Show on me · ${_outfit.title}'),
+        actions: [
+          if (_changed || !_outfit.saved)
+            TextButton.icon(onPressed: _save, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('Save outfit')),
+        ],
+      ),
       body: LayoutBuilder(builder: (context, box) {
         if (box.maxWidth >= 900) {
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -216,6 +273,22 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
         return ListView(padding: const EdgeInsets.all(16), children: [picture, const SizedBox(height: 16), controls]);
       }),
     );
+  }
+
+  static const _slotOrder = [
+    OutfitSlot.outerwear,
+    OutfitSlot.top,
+    OutfitSlot.onePiece,
+    OutfitSlot.bottom,
+    OutfitSlot.shoes,
+    OutfitSlot.bag,
+    OutfitSlot.accessory,
+  ];
+
+  /// The slots this outfit fills, owned or to buy.
+  List<OutfitSlot> _slots() {
+    final used = {..._outfit.items.keys, ..._outfit.missing.map((m) => m.slot)};
+    return _slotOrder.where(used.contains).toList();
   }
 
   Widget _page(TryOnAngle a, bool canMake) {
@@ -293,4 +366,147 @@ class _Notice extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// One piece of the outfit (e.g. shoes): swipe through the user's own and
+/// new pieces to buy, and tap one to wear it.
+class _PieceSwiper extends StatefulWidget {
+  const _PieceSwiper({
+    super.key,
+    required this.slot,
+    required this.outfit,
+    required this.wardrobe,
+    required this.audience,
+    required this.onChoose,
+  });
+  final OutfitSlot slot;
+  final Outfit outfit;
+  final List<WardrobeItem> wardrobe;
+  final StyleAudience audience;
+  final void Function(WardrobeItem? item, IdeaPiece? idea) onChoose;
+
+  @override
+  State<_PieceSwiper> createState() => _PieceSwiperState();
+}
+
+class _PieceSwiperState extends State<_PieceSwiper> {
+  late bool _owned = widget.outfit.items.containsKey(widget.slot);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final slot = widget.slot;
+    final currentId = widget.outfit.items[slot];
+    final currentIdea = widget.outfit.missing.where((m) => m.slot == slot).firstOrNull?.description;
+    final mine = widget.wardrobe.where((i) => i.isActive && slot.categories.contains(i.category)).toList()
+      ..sort((a, b) => (b.id == currentId ? 1 : 0) - (a.id == currentId ? 1 : 0));
+    final ideas = kIdeaPieces.where((p) => slot.categories.contains(p.category) && p.suits(widget.audience)).toList()
+      ..sort((a, b) => (b.name == currentIdea ? 1 : 0) - (a.name == currentIdea ? 1 : 0));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(slot.label, style: t.labelLarge)),
+          SegmentedButton<bool>(
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: [
+              ButtonSegment(value: true, label: Text('Yours (${mine.length})')),
+              ButtonSegment(value: false, label: Text('To buy (${ideas.length})')),
+            ],
+            selected: {_owned},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _owned = s.first),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 150,
+          child: _owned && mine.isEmpty
+              ? Center(child: Text('No ${slot.label.toLowerCase()} in your wardrobe yet.', style: t.bodySmall))
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _owned ? mine.length : ideas.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) {
+                    if (_owned) {
+                      final item = mine[i];
+                      return _Option(
+                        label: item.name,
+                        selected: item.id == currentId,
+                        image: ItemPhoto.forItem(item, size: 92),
+                        onTap: () => widget.onChoose(item, null),
+                      );
+                    }
+                    final idea = ideas[i];
+                    return _Option(
+                      label: idea.name,
+                      selected: idea.name == currentIdea,
+                      image: _Swatch(colour: idea.colour),
+                      onTap: () => widget.onChoose(null, idea),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Option extends StatelessWidget {
+  const _Option({required this.label, required this.selected, required this.image, required this.onTap});
+  final String label;
+  final bool selected;
+  final Widget image;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected ? '$label, wearing' : label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: ExcludeSemantics(
+          child: Container(
+            width: 100,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: selected ? scheme.primary : Colors.transparent, width: 2),
+            ),
+            child: Column(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: 92, height: 92, child: image)),
+              const SizedBox(height: 4),
+              Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({required this.colour});
+  final String colour;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      color: colourByName(colour)?.color ?? scheme.surfaceContainerHighest,
+      alignment: Alignment.bottomRight,
+      padding: const EdgeInsets.all(6),
+      child: CircleAvatar(
+        radius: 13,
+        backgroundColor: scheme.surface,
+        child: Icon(Icons.shopping_bag_outlined, size: 15, color: scheme.primary),
+      ),
+    );
+  }
 }

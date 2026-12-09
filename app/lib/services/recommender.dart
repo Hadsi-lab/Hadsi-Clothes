@@ -4,7 +4,9 @@ import '../models/catalog.dart';
 import '../models/outfit.dart';
 import '../models/outfit_context.dart';
 import '../models/wardrobe_item.dart';
+import '../models/body_profile.dart';
 import 'ideas/idea_catalogue.dart';
+import 'shape_advice.dart';
 
 /// Weather facts the recommender derives from an [OutfitContext].
 class WeatherNeeds {
@@ -37,6 +39,17 @@ class WeatherNeeds {
   int get coreWarmth => outerwearRequired ? math.max(1, warmth - 1) : warmth;
 }
 
+/// Where outfit pieces come from.
+enum OutfitMode {
+  mine('My wardrobe', 'Your own clothes. Anything missing is suggested to buy.'),
+  mix('Mix in new', 'Your clothes with a new piece or two to try.'),
+  allNew('All new', 'Complete outfits to shop for.');
+
+  const OutfitMode(this.label, this.description);
+  final String label;
+  final String description;
+}
+
 /// Rule-based outfit recommender. Personal ratings nudge the scores.
 class Recommender {
   const Recommender();
@@ -57,9 +70,12 @@ class Recommender {
     Map<OutfitSlot, String> locked = const {},
     List<WardrobeItem> ideas = const [],
     bool ideasOnly = false,
+    OutfitMode mode = OutfitMode.mine,
+    BodyShape? shape,
     DateTime? now,
     String Function()? idGen,
   }) {
+    if (mode == OutfitMode.allNew) ideasOnly = true;
     if (ideasOnly) {
       wardrobe = const [];
       locked = const {};
@@ -92,6 +108,14 @@ class Recommender {
               ..sort((a, b) => b.score.compareTo(a.score)))
             .take(_perSlot ~/ 2)
             .toList();
+      } else if (mode == OutfitMode.mix && lockedId == null && ideas.isNotEmpty) {
+        // Mix: new pieces compete with owned ones, slightly behind.
+        final extra = ideas
+            .where((i) => _fitsSlot(i, slot) && _allowed(i, ctx))
+            .map((i) => _Scored(i, _itemScore(i, slot, ctx, needs, prefs, today) - 0.1))
+            .toList()
+          ..sort((a, b) => b.score.compareTo(a.score));
+        ranked[slot] = [...ranked[slot]!, ...extra.take(_perSlot ~/ 2)]..sort((a, b) => b.score.compareTo(a.score));
       }
     }
 
@@ -128,7 +152,8 @@ class Recommender {
 
     for (final c in candidates) {
       _addLayers(c, ranked, ctx, needs);
-      c.score = _comboScore(c, prefs);
+      c.advice = shapeAdvice(shape, {for (final e in c.items.entries) e.key: e.value.item});
+      c.score = _comboScore(c, prefs) + c.advice.bonus;
     }
     // Idea pieces in one outfit are cut for the same wardrobe (no menswear suit trousers with heels).
     candidates.removeWhere((c) {
@@ -137,13 +162,21 @@ class Recommender {
     });
     // While the wardrobe has something to offer, every outfit uses at least one owned piece.
     if (candidates.any((c) => c.ownsMain)) candidates.removeWhere((c) => !c.ownsMain);
+    // Mix: every outfit has at least one new piece.
+    bool hasIdea(_Candidate c) => c.items.values.any((s) => isIdeaId(s.item.id));
+    if (mode == OutfitMode.mix && candidates.any(hasIdea)) candidates.removeWhere((c) => !hasIdea(c));
     candidates.sort((a, b) => b.score.compareTo(a.score));
 
-    // Prefer variety: skip outfits that repeat two main pieces of one already chosen.
+    // Prefer variety: first, outfits built around a different top or dress; then
+    // any that don't repeat two main pieces of one already chosen.
     final chosen = <_Candidate>[];
     for (final c in candidates) {
       if (chosen.length >= count) break;
-      if (chosen.every((o) => _overlap(o, c) < 2)) chosen.add(c);
+      if (chosen.every((o) => _core(o) != _core(c) && _overlap(o, c) < 2)) chosen.add(c);
+    }
+    for (final c in candidates) {
+      if (chosen.length >= count) break;
+      if (!chosen.contains(c) && chosen.every((o) => _overlap(o, c) < 2)) chosen.add(c);
     }
     for (final c in candidates) {
       if (chosen.length >= count) break;
@@ -342,6 +375,9 @@ class Recommender {
     return switch (patterned) { 0 || 1 => 1.0, 2 => 0.4, _ => 0.1 };
   }
 
+  /// The piece an outfit is built around: its dress, or else its top.
+  String? _core(_Candidate c) => (c.items[OutfitSlot.onePiece] ?? c.items[OutfitSlot.top])?.item.id;
+
   int _overlap(_Candidate a, _Candidate b) => _mainSlots
       .where((s) => a.items[s] != null && a.items[s]?.item.id == b.items[s]?.item.id)
       .length;
@@ -463,6 +499,7 @@ class Recommender {
     if (needs.outdoorRain && c.items[OutfitSlot.shoes]?.item.waterproof == true) {
       parts.add('Shoes handle wet ground.');
     }
+    if (c.advice.tip case final tip?) parts.add(tip);
     return parts.join(' ');
   }
 }
@@ -485,6 +522,7 @@ class _Candidate {
   _Candidate(Map<OutfitSlot, _Scored> items) : items = Map.of(items);
   final Map<OutfitSlot, _Scored> items;
   double score = 0;
+  ShapeAdvice advice = ShapeAdvice.none;
 
   /// True if at least one main piece comes from the wardrobe, not the idea list.
   bool get ownsMain => items.entries.any((e) => Recommender._mainSlots.contains(e.key) && !isIdeaId(e.value.item.id));

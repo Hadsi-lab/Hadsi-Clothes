@@ -93,7 +93,8 @@ const meta = (extra = {}) => ({
     { slot: "top", description: "Navy linen shirt", colour: "navy", hasPhoto: true },
     { slot: "bottom", description: "Chinos", colour: "beige", hasPhoto: false },
   ],
-  pose: "walking", scene: "cafe", angle: "side", height_cm: 178, consent: true, ...extra,
+  pose: "walking", scene: "cafe", angle: "side", height_cm: 178, weight_kg: 80,
+  body_shape: "rectangle (shoulders, waist and hips about even)", consent: true, ...extra,
 });
 
 test("health and the web app", async () => {
@@ -156,6 +157,8 @@ test("try-on sends photos and the prompt, checks input, and enforces the daily l
   assert.equal(noConsent.status, 400);
   const missingPiece = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta()) });
   assert.equal(missingPiece.status, 400);
+  const badWeight = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta({ weight_kg: 900 }), { pieces: { 0: JPEG } }) });
+  assert.equal(badWeight.status, 400);
   const badScene = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta({ scene: "moon" }), { pieces: { 0: JPEG } }) });
   assert.equal(badScene.status, 400);
 
@@ -174,6 +177,8 @@ test("try-on sends photos and the prompt, checks input, and enforces the daily l
   assert.match(sent, /name="model"\r\n\r\ngpt-image-2/);
   assert.match(sent, /Images 1 to 2 show the person/);
   assert.match(sent, /They are about 178 cm tall\./);
+  assert.match(sent, /They weigh about 80 kg\./);
+  assert.match(sent, /They describe their body shape as rectangle \(shoulders, waist and hips about even\)\./);
   assert.match(sent, /- top: Navy linen shirt - match image 3 exactly/);
   assert.match(sent, /- bottom: Chinos \(beige\)\r?\n/);
   assert.match(sent, /The last image is an earlier picture/);

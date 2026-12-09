@@ -41,6 +41,8 @@ export interface TryOnMeta {
   scene: string;
   angle: string;
   height_cm?: number | null;
+  weight_kg?: number | null;
+  body_shape?: string | null;
   consent: boolean;
 }
 
@@ -71,6 +73,12 @@ export async function readTryOn(form: FormData): Promise<TryOnInput> {
   }
   if (meta.height_cm != null && (!Number.isInteger(meta.height_cm) || meta.height_cm < 90 || meta.height_cm > 230)) {
     throw new ApiError(400, "Height should be between 90 and 230 cm.");
+  }
+  if (meta.weight_kg != null && (!Number.isInteger(meta.weight_kg) || meta.weight_kg < 30 || meta.weight_kg > 250)) {
+    throw new ApiError(400, "Weight should be between 30 and 250 kg.");
+  }
+  if (meta.body_shape != null && !(typeof meta.body_shape === "string" && meta.body_shape.length <= 80)) {
+    throw new ApiError(400, "The body shape is too long.");
   }
   if (!Array.isArray(meta.pieces) || meta.pieces.length < 1 || meta.pieces.length > 7) {
     throw new ApiError(400, "An outfit needs 1 to 7 pieces.");
@@ -111,6 +119,8 @@ export function buildPrompt(input: TryOnInput): string {
       "exactly as in those photos. Do not slim, enlarge, age, beautify or otherwise change them.",
   ];
   if (meta.height_cm) lines.push(`They are about ${meta.height_cm} cm tall.`);
+  if (meta.weight_kg) lines.push(`They weigh about ${meta.weight_kg} kg.`);
+  if (meta.body_shape) lines.push(`They describe their body shape as ${meta.body_shape}.`);
   lines.push("", "Outfit (every piece below, and no other clothing or accessories):");
   meta.pieces.forEach((p, i) => {
     const colour = p.colour && !p.description.toLowerCase().includes(p.colour.toLowerCase()) ? ` (${p.colour})` : "";

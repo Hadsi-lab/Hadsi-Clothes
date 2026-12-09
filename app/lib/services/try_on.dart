@@ -58,11 +58,22 @@ class TryOnService {
       ...outfit.missing.map((m) => '${m.slot.name}~${m.description}~${m.colour}'),
     ]..sort();
     final who = profile.photos.map((p) => p.id).join(',');
-    final raw = '${what.join('|')}#$who#${profile.heightCm}#${pose.name}#${scene.name}#${angle.name}';
+    final raw = '${what.join('|')}#$who#${profile.heightCm}#${profile.weightKg}#${profile.shape?.name}#${pose.name}#${scene.name}#${angle.name}';
     return 'render-${sha1.convert(utf8.encode(raw))}';
   }
 
   Uint8List? cached(String key) => _store.photo(key);
+
+  /// A front picture of [outfit] already made, in any pose and scene, or null.
+  Uint8List? latestFront(Outfit outfit, BodyProfile profile) {
+    for (final pose in TryOnPose.values) {
+      for (final scene in TryOnScene.values) {
+        final img = cached(key(outfit, profile, pose, scene, TryOnAngle.front));
+        if (img != null && img.isNotEmpty) return img;
+      }
+    }
+    return null;
+  }
 
   Future<void> keep(String key, Uint8List jpeg) async {
     await _store.rawPutPhoto(key, jpeg);

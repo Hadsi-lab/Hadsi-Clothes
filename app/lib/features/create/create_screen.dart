@@ -8,6 +8,7 @@ import '../../models/outfit.dart';
 import '../../models/outfit_context.dart';
 import '../../services/ideas/idea_catalogue.dart';
 import '../../services/providers.dart';
+import '../../services/recommender.dart';
 import '../../widgets/common.dart';
 import '../../widgets/outfit_card.dart';
 
@@ -26,6 +27,8 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   final _location = TextEditingController();
   late OutfitContext _ctx;
   final Map<OutfitSlot, String> _locked = {};
+  final _firstResult = GlobalKey();
+  late OutfitMode _mode = ref.read(wardrobeProvider).isEmpty ? OutfitMode.allNew : OutfitMode.mine;
 
   @override
   void initState() {
@@ -69,7 +72,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
     _suggest();
   }
 
-  void _suggest({bool ideasOnly = false}) {
+  void _suggest() {
     final ctx = _ctx.copyWith(location: _location.text.trim().isEmpty ? null : _location.text.trim());
     final notifier = ref.read(outfitRequestProvider.notifier)..setContext(ctx);
     final results = ref.read(recommenderProvider).suggest(
@@ -78,10 +81,16 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
           history: ref.read(outfitsProvider),
           locked: _locked,
           ideas: ideaItems(ref.read(profileProvider).style),
-          ideasOnly: ideasOnly,
+          mode: _mode,
+          shape: ref.read(profileProvider).shape,
           idGen: newId,
         );
     notifier.setResults(results);
+    // On phones the results are below the form: bring the first one into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _firstResult.currentContext;
+      if (c != null && c.mounted) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    });
   }
 
   Future<void> _onOutfitChanged(Outfit o) async {
@@ -107,8 +116,12 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       onCtx: (c) => setState(() => _ctx = c),
       onUnlock: (s) => setState(() => _locked.remove(s)),
       onUnderstand: _parseAndSuggest,
+      mode: _mode,
+      onMode: (m) {
+        setState(() => _mode = m);
+        if (ref.read(outfitRequestProvider).results.isNotEmpty) _suggest();
+      },
       onSuggest: _suggest,
-      onIdeas: () => _suggest(ideasOnly: true),
     );
 
     final list = results.isEmpty
@@ -116,14 +129,18 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
             icon: Icons.auto_awesome,
             title: 'Describe the occasion',
             message: wardrobeEmpty
-                ? 'Your wardrobe is empty, so you\'ll get outfit ideas to shop. Add clothes to get outfits from what you own.'
+                ? 'Your wardrobe is empty, so you\'ll get complete outfits to shop. Add clothes to get outfits from what you own.'
                 : 'e.g. "Picnic on Saturday afternoon, indoors, 20 degrees, no rain"',
           )
         : ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: results.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) => OutfitCard(outfit: results[i], onChanged: _onOutfitChanged),
+            itemBuilder: (_, i) => OutfitCard(
+              key: i == 0 ? _firstResult : null,
+              outfit: results[i],
+              onChanged: _onOutfitChanged,
+            ),
           );
 
     return Scaffold(
@@ -145,6 +162,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
               itemCount: results.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (_, i) => Padding(
+                key: i == 0 ? _firstResult : null,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: OutfitCard(outfit: results[i], onChanged: _onOutfitChanged),
               ),
@@ -165,8 +183,9 @@ class _RequestForm extends ConsumerWidget {
     required this.onCtx,
     required this.onUnlock,
     required this.onUnderstand,
+    required this.mode,
+    required this.onMode,
     required this.onSuggest,
-    required this.onIdeas,
   });
 
   final TextEditingController query;
@@ -176,8 +195,9 @@ class _RequestForm extends ConsumerWidget {
   final ValueChanged<OutfitContext> onCtx;
   final ValueChanged<OutfitSlot> onUnlock;
   final VoidCallback onUnderstand;
+  final OutfitMode mode;
+  final ValueChanged<OutfitMode> onMode;
   final VoidCallback onSuggest;
-  final VoidCallback onIdeas;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -319,23 +339,31 @@ class _RequestForm extends ConsumerWidget {
           ]),
         ],
         const SizedBox(height: 16),
+        Text('Use pieces from', style: t.titleSmall),
+        const SizedBox(height: 8),
+        SegmentedButton<OutfitMode>(
+          segments: [
+            for (final m in OutfitMode.values)
+              ButtonSegment(
+                value: m,
+                label: Text(m.label),
+                icon: Icon(switch (m) {
+                  OutfitMode.mine => Icons.checkroom,
+                  OutfitMode.mix => Icons.join_inner,
+                  OutfitMode.allNew => Icons.shopping_bag_outlined,
+                }),
+              ),
+          ],
+          selected: {mode},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => onMode(s.first),
+        ),
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(mode.description, style: t.bodySmall)),
+        const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: onSuggest,
           icon: const Icon(Icons.auto_awesome),
           label: const Text('Suggest outfits'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: onIdeas,
-          icon: const Icon(Icons.lightbulb_outline),
-          label: const Text('Fresh ideas to shop'),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'Ideas use pieces you don\'t own yet. Anything your wardrobe can\'t cover is filled with ideas too.',
-            style: t.bodySmall,
-          ),
         ),
       ],
     );

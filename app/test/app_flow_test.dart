@@ -35,7 +35,13 @@ void main() {
     await tester.tap(find.text('Continue without an account'));
     await tester.pumpAndSettle();
 
+    // New users are offered to set up their profile first; they can do it later.
+    expect(find.text('See every outfit on you'), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+
     expect(find.text('What are you dressing for?'), findsOneWidget);
+    expect(find.text('See outfits on you'), findsOneWidget, reason: 'a reminder stays on the home screen');
     await tester.tap(find.textContaining('Picnic on Saturday afternoon'));
     await tester.pumpAndSettle();
 
