@@ -50,11 +50,21 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.go('/wardrobe/add'),
-        icon: const Icon(Icons.add_a_photo),
-        label: const Text('Add item'),
-      ),
+      floatingActionButton: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        FloatingActionButton.extended(
+          heroTag: 'add-from-link',
+          onPressed: () => context.go('/wardrobe/import'),
+          icon: const Icon(Icons.link),
+          label: const Text('From a shop link'),
+        ),
+        const SizedBox(height: 12),
+        FloatingActionButton.extended(
+          heroTag: 'add-item',
+          onPressed: () => context.go('/wardrobe/add'),
+          icon: const Icon(Icons.add_a_photo),
+          label: const Text('Add item'),
+        ),
+      ]),
       body: Column(
         children: [
           SizedBox(

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories.dart';
 import '../../models/catalog.dart';
 import '../../models/wardrobe_item.dart';
+import '../../services/product_import.dart';
 import '../../services/ai/ai_provider.dart';
 import '../../services/photo_cleaner.dart';
 import '../../services/providers.dart';
@@ -291,6 +292,18 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (_existing == null && ref.watch(productReaderProvider) != null) ...[
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.link),
+                    title: const Text('Bought it online?'),
+                    subtitle: const Text('Paste the product link and pick the colours and sizes you own.'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.go('/wardrobe/import'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Text('Photos', style: t.titleSmall),
               const SizedBox(height: 4),
               Text('Add several: ${_photoHints.join(', ')}.', style: t.bodySmall),

@@ -13,6 +13,7 @@ import 'features/try_on/try_on_screen.dart';
 import 'features/wardrobe/item_detail_screen.dart';
 import 'features/welcome/welcome_screen.dart';
 import 'features/wardrobe/item_edit_screen.dart';
+import 'features/wardrobe/product_import_screen.dart';
 import 'features/wardrobe/wardrobe_screen.dart';
 import 'models/catalog.dart';
 import 'models/outfit.dart';
@@ -62,6 +63,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: '/wardrobe',
               builder: (_, _) => const WardrobeScreen(),
               routes: [
+                GoRoute(
+                  path: 'import',
+                  builder: (_, s) => ProductImportScreen(initialUrl: s.uri.queryParameters['url']),
+                ),
                 GoRoute(
                   path: 'add',
                   builder: (_, s) => ItemEditScreen(

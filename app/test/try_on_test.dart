@@ -112,6 +112,21 @@ void main() {
       expect(svc.personPhotos(profile), hasLength(2));
     });
 
+    test('a full-quality picture is preferred over its quick draft', () async {
+      final store = await seededStore();
+      final svc = TryOnService(store);
+      final p = BodyProfile.fromJson(store.get(Collection.profile, 'me')!);
+      final k = svc.key(outfit, p, TryOnPose.walking, TryOnScene.park, TryOnAngle.front);
+      expect(svc.best(k), isNull);
+      await svc.keep(TryOnService.draftKey(k), Uint8List.fromList([1]));
+      expect(svc.best(k)!.draft, isTrue);
+      expect(svc.latestFront(outfit, p), [1]);
+      await svc.keep(k, Uint8List.fromList([2]));
+      expect(svc.best(k)!.draft, isFalse);
+      expect(svc.best(k)!.image, [2]);
+      expect(svc.latestFront(outfit, p), [2]);
+    });
+
     test('keys change with pose, scene and angle; pictures are kept and capped', () async {
       final store = await seededStore();
       final svc = TryOnService(store);
@@ -166,6 +181,8 @@ void main() {
     expect(meta['height_cm'], 170);
     expect(meta['weight_kg'], 65);
     expect(meta['body_shape'], startsWith('pear'));
+    expect(meta['quality'], 'full');
+    expect(meta.containsKey('refine'), isFalse);
     expect((meta['pieces'] as List).single, {'slot': 'Top', 'description': 'Navy shirt', 'colour': 'navy', 'hasPhoto': true});
     for (final field in ['person', 'piece_0', 'reference']) {
       expect(form, contains('name="$field"; filename="$field.jpg"'));
@@ -206,6 +223,7 @@ void main() {
       expect(first.scene, TryOnScene.cafe);
       expect(first.angle, TryOnAngle.front);
       expect(first.reference, isNull);
+      expect(first.draft, isTrue, reason: 'a quick draft first');
       expect(first.heightCm, 180);
       expect(first.weightKg, 82);
       expect(first.bodyShape, startsWith('inverted triangle'));
@@ -221,6 +239,25 @@ void main() {
       await tester.tap(find.text('Front'));
       await tester.pumpAndSettle();
       expect(ai.requests, hasLength(2));
+
+      // Sharpen remakes the draft at full quality, matched to it.
+      expect(find.text('Quick draft'), findsWidgets);
+      await tester.tap(find.text('Sharpen (about 30 s)').first);
+      await tester.pumpAndSettle();
+      expect(ai.requests, hasLength(3));
+      final sharp = ai.requests.last;
+      expect((sharp.angle, sharp.draft, sharp.refine), (TryOnAngle.front, false, true));
+      expect(sharp.reference, isNotNull);
+
+      // Full screen, with zoom.
+      await tester.tap(find.byTooltip('Full screen and zoom').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Pinch, scroll or double-tap to zoom'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Zoom in or out'));
+      await tester.pumpAndSettle();
+      final zoom = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer)).transformationController!;
+      expect(zoom.value.getMaxScaleOnAxis(), closeTo(2.5, 0.01));
     });
 
     testWidgets('opened from "See it on you", the front picture starts straight away', (tester) async {

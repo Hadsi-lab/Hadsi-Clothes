@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../models/outfit_context.dart';
+import '../product_import.dart';
 import 'ai_provider.dart';
 
 /// Who is asking: the user's Google or Microsoft access token, which the
@@ -18,7 +19,7 @@ typedef _Request = http.BaseRequest Function(Uri url);
 /// Photo tagging and Show on me through the Wearwise API (see worker/). The API holds the
 /// model key and talks to OpenAI or Claude; photos are not stored there.
 /// Request parsing stays on the device.
-class BackendAi implements AiProvider {
+class BackendAi implements AiProvider, ProductReader {
   BackendAi({required this.baseUrl, required this.credentials, http.Client? client, AiProvider? local})
       : _http = client ?? http.Client(),
         _local = local ?? const RuleBasedAi();
@@ -68,6 +69,8 @@ class BackendAi implements AiProvider {
       'height_cm': r.heightCm,
       'weight_kg': r.weightKg,
       'body_shape': r.bodyShape,
+      'quality': r.draft ? 'draft' : 'full',
+      if (r.refine) 'refine': true,
       'consent': true,
     });
     // Photos go as files, not base64: smaller, and the server passes them straight on.
@@ -86,6 +89,22 @@ class BackendAi implements AiProvider {
       timeout: const Duration(seconds: 180),
     );
     return base64Decode((jsonDecode(res.body) as Map<String, dynamic>)['image'] as String);
+  }
+
+  @override
+  Future<ShopProduct> readProduct(String url) async {
+    final res = await _call('/v1/product', (u) => http.Request('POST', u)
+      ..headers['Content-Type'] = 'application/json'
+      ..body = jsonEncode({'url': url}), 'adding from a link', timeout: const Duration(seconds: 60));
+    return ShopProduct.fromJson((jsonDecode(res.body) as Map<String, dynamic>)['product'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Uint8List> productImage(String url) async {
+    final res = await _call('/v1/product-image', (u) => http.Request('POST', u)
+      ..headers['Content-Type'] = 'application/json'
+      ..body = jsonEncode({'url': url}), 'adding from a link', timeout: const Duration(seconds: 30));
+    return res.bodyBytes;
   }
 
   /// POSTs to the API, retrying once with a fresh token, and turns errors into [TaggingException]s.

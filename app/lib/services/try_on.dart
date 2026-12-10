@@ -64,15 +64,29 @@ class TryOnService {
 
   Uint8List? cached(String key) => _store.photo(key);
 
-  /// A front picture of [outfit] already made, in any pose and scene, or null.
+  /// Where the quick draft of the picture [key] is kept.
+  static String draftKey(String key) => '$key-draft';
+
+  /// The full-quality picture for [key], else its quick draft, else null.
+  ({Uint8List image, bool draft})? best(String key) {
+    final full = cached(key);
+    if (full != null && full.isNotEmpty) return (image: full, draft: false);
+    final draft = cached(draftKey(key));
+    if (draft != null && draft.isNotEmpty) return (image: draft, draft: true);
+    return null;
+  }
+
+  /// A front picture of [outfit] already made (full quality first), in any pose and scene, or null.
   Uint8List? latestFront(Outfit outfit, BodyProfile profile) {
+    Uint8List? draft;
     for (final pose in TryOnPose.values) {
       for (final scene in TryOnScene.values) {
-        final img = cached(key(outfit, profile, pose, scene, TryOnAngle.front));
-        if (img != null && img.isNotEmpty) return img;
+        final b = best(key(outfit, profile, pose, scene, TryOnAngle.front));
+        if (b != null && !b.draft) return b.image;
+        draft ??= b?.image;
       }
     }
-    return null;
+    return draft;
   }
 
   Future<void> keep(String key, Uint8List jpeg) async {

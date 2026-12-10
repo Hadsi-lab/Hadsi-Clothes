@@ -170,7 +170,7 @@ test("try-on sends photos and the prompt, checks input, and enforces the daily l
   calls.length = 0;
   const ok = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta(), { pieces: { 0: PNG }, reference: true }) });
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { image: "/9j/AAAA", model: "gpt-image-2" });
+  assert.deepEqual(await ok.json(), { image: "/9j/AAAA", model: "gpt-image-2", quality: "full" });
   const sent = calls[0].body.toString("latin1");
   assert.equal(sent.match(/name="image\[\]"/g).length, 4); // 2 of the person, 1 piece, 1 reference
   assert.match(sent, /filename="ref-2\.png"\r\nContent-Type: image\/png/); // type taken from the bytes
@@ -186,11 +186,40 @@ test("try-on sends photos and the prompt, checks input, and enforces the daily l
   assert.match(sent, /Setting: a bright cafe/);
   assert.match(sent, /Side profile/);
   assert.match(sent, /name="safety_identifier"\r\n\r\n[0-9a-f]{32}\r\n/);
+  assert.match(sent, /name="quality"\r\n\r\nmedium\r\n/);
 
   const second = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta(), { pieces: { 0: JPEG } }) });
   assert.equal(second.status, 200);
   const third = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta(), { pieces: { 0: JPEG } }) });
   assert.equal(third.status, 429);
+
+  // Quick drafts have their own, larger limit, and use low quality.
+  calls.length = 0;
+  const draft = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta({ quality: "draft" }), { pieces: { 0: JPEG } }) });
+  assert.equal(draft.status, 200);
+  assert.equal((await draft.json()).quality, "draft");
+  assert.match(calls[0].body.toString("latin1"), /name="quality"\r\n\r\nlow\r\n/);
+  const bad = await fetch(`${base}/v1/try-on`, { method: "POST", body: tryOnForm(meta({ quality: "ultra" }), { pieces: { 0: JPEG } }) });
+  assert.equal(bad.status, 400);
+});
+
+test("sharpening a draft asks for the same picture at full quality", async () => {
+  calls.length = 0;
+  const res = await fetch(`${base}/v1/try-on`, {
+    method: "POST", body: tryOnForm(meta({ quality: "draft", refine: true }), { pieces: { 0: JPEG }, reference: true }),
+  });
+  assert.equal(res.status, 200);
+  const sent = calls[0].body.toString("latin1");
+  assert.match(sent, /quick draft of this exact picture/);
+  assert.doesNotMatch(sent, /only the camera angle changes/);
+});
+
+test("product links must be shop web pages", async () => {
+  for (const url of ["not a link", "ftp://shop.com/x", "https://localhost/x", "https://10.0.0.1/x", 42]) {
+    const res = await post("/v1/product", { url });
+    assert.equal(res.status, 400, String(url));
+  }
+  assert.equal((await post("/v1/product-image", { url: "https://127.0.0.1/a.jpg" })).status, 400);
 });
 
 test("Google stay-signed-in refuses bad sessions and needs setup", async () => {

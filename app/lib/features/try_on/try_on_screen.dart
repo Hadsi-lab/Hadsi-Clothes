@@ -13,6 +13,7 @@ import '../../services/ideas/idea_catalogue.dart';
 import '../../services/providers.dart';
 import '../../services/try_on.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picture_viewer.dart';
 
 /// "Show on me": the outfit on the user, in a chosen pose and scene, from four angles.
 class TryOnScreen extends ConsumerStatefulWidget {
@@ -34,20 +35,30 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
   TryOnScene _scene = TryOnScene.studio;
   TryOnAngle _angle = TryOnAngle.front;
 
+  /// Pictures by storage key (full quality or draft); empty = none.
   final Map<String, Uint8List> _shown = {};
   final Set<String> _making = {};
+  final Set<String> _sharpening = {};
   final Map<String, String> _errors = {};
 
   TryOnService get _svc => ref.read(tryOnServiceProvider);
 
   String _key(TryOnAngle a) => _svc.key(_outfit, ref.read(profileProvider), _pose, _scene, a);
 
-  Uint8List? _picture(TryOnAngle a) {
-    final k = _key(a);
-    return _shown[k] ??= _svc.cached(k) ?? Uint8List(0);
+  Uint8List? _stored(String k) {
+    final v = _shown[k] ??= _svc.cached(k) ?? Uint8List(0);
+    return v.isEmpty ? null : v;
   }
 
-  bool _has(TryOnAngle a) => _picture(a)!.isNotEmpty;
+  /// The picture for [a]: full quality if made, else the quick draft.
+  ({Uint8List image, bool draft})? _picture(TryOnAngle a) {
+    final k = _key(a);
+    if (_stored(k) case final full?) return (image: full, draft: false);
+    if (_stored(TryOnService.draftKey(k)) case final d?) return (image: d, draft: true);
+    return null;
+  }
+
+  bool _has(TryOnAngle a) => _picture(a) != null;
 
   @override
   void initState() {
@@ -93,17 +104,19 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
     if (mounted) showSnack(context, 'Outfit saved');
   }
 
-  /// Makes the picture for [a]. Other angles are matched to the front picture,
-  /// so that is made first if needed.
-  Future<void> _make(TryOnAngle a) async {
-    if (a != TryOnAngle.front && !_has(TryOnAngle.front)) {
+  /// Makes a quick draft picture for [a], or with [sharpen] remakes its draft at full quality.
+  /// Other angles are matched to the front picture, so that is made first if needed.
+  Future<void> _make(TryOnAngle a, {bool sharpen = false}) async {
+    if (!sharpen && a != TryOnAngle.front && !_has(TryOnAngle.front)) {
       await _make(TryOnAngle.front);
       if (!_has(TryOnAngle.front)) return;
     }
     final k = _key(a);
     if (_making.contains(k)) return;
+    final current = _picture(a);
     setState(() {
       _making.add(k);
+      if (sharpen) _sharpening.add(k);
       _errors.remove(k);
     });
     try {
@@ -114,19 +127,27 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
             pose: _pose,
             scene: _scene,
             angle: a,
-            reference: a == TryOnAngle.front ? null : _picture(TryOnAngle.front),
+            reference: sharpen ? current?.image : (a == TryOnAngle.front ? null : _picture(TryOnAngle.front)?.image),
+            draft: !sharpen,
+            refine: sharpen && current != null,
             heightCm: profile.heightCm,
             weightKg: profile.weightKg,
             bodyShape: profile.shape == null ? null : '${profile.shape!.label.toLowerCase()} (${profile.shape!.description.toLowerCase()})',
           ));
-      await _svc.keep(k, jpeg);
-      _shown[k] = jpeg;
+      final store = sharpen ? k : TryOnService.draftKey(k);
+      await _svc.keep(store, jpeg);
+      _shown[store] = jpeg;
     } on TaggingException catch (e) {
       _errors[k] = e.message;
     } catch (_) {
       _errors[k] = 'Couldn\'t make the picture. Try again.';
     } finally {
-      if (mounted) setState(() => _making.remove(k));
+      if (mounted) {
+        setState(() {
+          _making.remove(k);
+          _sharpening.remove(k);
+        });
+      }
     }
   }
 
@@ -157,7 +178,9 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
     final wardrobe = ref.watch(wardrobeProvider);
 
     final picture = LayoutBuilder(builder: (context, box) {
-      final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(320.0, 760.0);
+      // As large as fits: the full width on phones, nearly the full height on wide screens.
+      final screen = MediaQuery.sizeOf(context);
+      final h = (box.maxWidth >= 500 ? screen.height - 140 : screen.height * 0.78).clamp(360.0, 1400.0);
       final w = (h * 2 / 3).clamp(0.0, box.maxWidth);
       return Center(
         child: SizedBox(
@@ -291,24 +314,97 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
     return _slotOrder.where(used.contains).toList();
   }
 
+  void _openViewer(TryOnAngle a) {
+    final pic = _picture(a);
+    if (pic == null) return;
+    showPictureViewer(context, pic.image, title: '${_outfit.title} · ${a.label}');
+  }
+
   Widget _page(TryOnAngle a, bool canMake) {
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
     final k = _key(a);
-    final img = _picture(a)!;
+    final pic = _picture(a);
+    if (pic != null) {
+      final sharpening = _sharpening.contains(k);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(fit: StackFit.expand, children: [
+          GestureDetector(
+            onTap: () => _openViewer(a),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.zoomIn,
+              child: Image.memory(pic.image, fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton.filledTonal(
+              tooltip: 'Full screen and zoom',
+              icon: const Icon(Icons.zoom_out_map),
+              onPressed: () => _openViewer(a),
+            ),
+          ),
+          if (pic.draft)
+            Positioned(
+              top: 12,
+              left: 12,
+              child: Chip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.bolt, size: 16),
+                label: const Text('Quick draft'),
+                backgroundColor: scheme.surface.withValues(alpha: 0.9),
+              ),
+            ),
+          if (sharpening)
+            ColoredBox(
+              color: Colors.black38,
+              child: Center(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      Text('Sharpening…', style: t.titleSmall),
+                      Text('About 30 seconds', style: t.bodySmall),
+                    ]),
+                  ),
+                ),
+              ),
+            )
+          else if (pic.draft)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 16,
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (_errors[k] case final e?)
+                    Card(
+                      color: scheme.errorContainer,
+                      child: Padding(padding: const EdgeInsets.all(8), child: Text(e, style: t.bodySmall)),
+                    ),
+                  FilledButton.icon(
+                    onPressed: canMake && !_making.contains(k) ? () => _make(a, sharpen: true) : null,
+                    icon: const Icon(Icons.auto_fix_high),
+                    label: const Text('Sharpen (about 30 s)'),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
+      );
+    }
     final Widget child;
     if (_making.contains(k)) {
       child = Column(mainAxisSize: MainAxisSize.min, children: [
         const CircularProgressIndicator(),
         const SizedBox(height: 16),
-        Text('Making your picture…', style: t.titleSmall),
-        Text('About 30 seconds', style: t.bodySmall),
+        Text('Making a quick picture…', style: t.titleSmall),
+        Text('About 15 seconds', style: t.bodySmall),
       ]);
-    } else if (img.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Image.memory(img, fit: BoxFit.cover, gaplessPlayback: true),
-      );
     } else {
       final making = _making.isNotEmpty;
       child = Padding(
@@ -326,6 +422,12 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
             onPressed: canMake && !making ? () => _make(a) : null,
             icon: const Icon(Icons.auto_awesome),
             label: Text(_errors[k] != null ? 'Try again' : 'Make picture'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'A quick draft first (about 15 s). Sharpen the ones you like.',
+            textAlign: TextAlign.center,
+            style: t.bodySmall,
           ),
           if (a != TryOnAngle.front && !_has(TryOnAngle.front)) ...[
             const SizedBox(height: 8),

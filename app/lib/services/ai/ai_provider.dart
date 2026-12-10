@@ -146,6 +146,8 @@ class TryOnRequest {
     this.heightCm,
     this.weightKg,
     this.bodyShape,
+    this.draft = false,
+    this.refine = false,
   });
 
   /// The user's face and full-body photos (up to 4).
@@ -162,6 +164,12 @@ class TryOnRequest {
 
   /// How the user describes their shape, e.g. "pear (hips wider than shoulders)".
   final String? bodyShape;
+
+  /// A quick, rougher picture (about a third of the time).
+  final bool draft;
+
+  /// [reference] is a draft of this same picture, to be remade at full quality.
+  final bool refine;
 }
 
 /// The AI features Wearwise needs. Any model provider can implement this

@@ -27,6 +27,9 @@
     "TRYON_QUALITY": "medium",
     "DAILY_TAG_LIMIT": "150",
     "DAILY_TRYON_LIMIT": "10",
+    "TRYON_DRAFT_QUALITY": "low",
+    "DAILY_DRAFT_LIMIT": "40",
+    "DAILY_IMPORT_LIMIT": "100",
     // Your Google OAuth client IDs (web, Android, iOS), comma-separated.
     "GOOGLE_CLIENT_IDS": "145722372720-m66m5m5qlm7o4tmah3e3ucv27emjdljc.apps.googleusercontent.com",
     "GOOGLE_WEB_CLIENT_ID": "145722372720-m66m5m5qlm7o4tmah3e3ucv27emjdljc.apps.googleusercontent.com"

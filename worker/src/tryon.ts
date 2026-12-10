@@ -43,6 +43,10 @@ export interface TryOnMeta {
   height_cm?: number | null;
   weight_kg?: number | null;
   body_shape?: string | null;
+  /** "draft": quick, rougher picture. "full" (default): full quality. */
+  quality?: string;
+  /** The reference image is a draft of this same picture, to be remade at full quality. */
+  refine?: boolean;
   consent: boolean;
 }
 
@@ -68,6 +72,8 @@ export async function readTryOn(form: FormData): Promise<TryOnInput> {
   meta.pose ??= "standing";
   meta.scene ??= "studio";
   meta.angle ??= "front";
+  meta.quality ??= "full";
+  if (meta.quality !== "draft" && meta.quality !== "full") throw new ApiError(400, "Unknown picture quality.");
   if (!(meta.pose in POSES) || !(meta.scene in SCENES) || !(meta.angle in ANGLES)) {
     throw new ApiError(400, "Unknown pose, scene or angle.");
   }
@@ -127,7 +133,13 @@ export function buildPrompt(input: TryOnInput): string {
     const photo = input.pieceImage[i] ? ` - match image ${input.pieceImage[i]} exactly (colour, fabric, pattern, details)` : "";
     lines.push(`- ${p.slot}: ${p.description}${colour}${photo}`);
   });
-  if (input.hasReference) {
+  if (input.hasReference && input.meta.refine) {
+    lines.push(
+      "",
+      "The last image is a quick draft of this exact picture. Recreate it at full quality: the same person, clothes, " +
+        "pose, camera angle, lighting and setting, with sharp, natural detail in the face, hair, hands and fabric.",
+    );
+  } else if (input.hasReference) {
     lines.push(
       "",
       "The last image is an earlier picture of this same person in this same outfit and scene. " +
@@ -152,7 +164,7 @@ export async function render(env: Env, input: TryOnInput, userId: string, signal
   form.set("prompt", buildPrompt(input));
   for (const [i, f] of input.images.entries()) form.append("image[]", f, `ref-${i}.${f.type.split("/")[1] || "jpg"}`);
   form.set("size", "1024x1536");
-  form.set("quality", env.TRYON_QUALITY ?? "medium");
+  form.set("quality", input.meta.quality === "draft" ? (env.TRYON_DRAFT_QUALITY ?? "low") : (env.TRYON_QUALITY ?? "medium"));
   form.set("output_format", "jpeg");
   form.set("output_compression", "88");
   form.set("safety_identifier", (await sha256Hex(userId)).slice(0, 32)); // a hash, never the account ID

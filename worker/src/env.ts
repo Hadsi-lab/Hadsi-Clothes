@@ -10,6 +10,9 @@ export interface Env {
   ANTHROPIC_EFFORT?: string;
   TRYON_MODEL?: string;
   TRYON_QUALITY?: string;
+  TRYON_DRAFT_QUALITY?: string;
+  DAILY_DRAFT_LIMIT?: string;
+  DAILY_IMPORT_LIMIT?: string;
   DAILY_TAG_LIMIT?: string;
   DAILY_TRYON_LIMIT?: string;
   /** Comma-separated OAuth client IDs whose Google tokens are accepted. Empty = any. */
